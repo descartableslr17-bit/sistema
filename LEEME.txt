@@ -1,0 +1,55 @@
+LR DESCARTABLES — SISTEMA DE GESTIÓN (v170)
+===========================================
+
+CÓMO ABRIRLO
+- Abrí index.html con doble clic (Chrome o Edge).
+- La carpeta tiene que quedar completa: index.html + carpeta css + carpeta js.
+  Si movés index.html solo, el sistema no carga.
+- Las dos computadoras tienen que usar la misma versión.
+
+QUÉ HAY EN CADA ARCHIVO
+index.html                         Las pantallas y ventanas (HTML). Sin código.
+css/estilos.css                    Colores, tamaños, diseño.
+js/00-firebase.js                  Conexión con la nube (Firebase).
+js/00b-almacenamiento-nube.js      Cómo se reparten los datos en la nube (documento principal + fichas).
+js/00c-sesion.js                   Inicio de sesión en la nube (correo y contraseña).
+js/01-catalogo.js                  Catálogo base de productos (498). Solo datos.
+js/02-datos-y-arranque.js          Carga de datos al abrir, reparación automática.
+js/03-listas-de-precios.js         Listas de precios (armar, ver, descargar imagen).
+js/04-sincronizacion-nube.js       Guardado en la nube y combinación entre computadoras.
+js/05-operaciones-seguras-nube.js  Ventas, stock y saldos guardados "a prueba de dos computadoras".
+js/06-navegacion-e-inicio.js       Menú, pantalla de Inicio, ayudas generales.
+js/07-ventas.js                    Nueva venta, listado de ventas, cobros, tickets.
+js/08-envios.js                    Envíos (pendiente / preparado / entregado).
+js/09-productos-stock.js           Productos, stock, importar Excel.
+js/10-clientes-y-cuenta-corriente.js  Clientes, cuenta corriente, deudas.
+js/11-presupuestos-remitos-facturas.js  Presupuestos, remitos, reportes, facturas, comprobante.
+js/12-actualizar-precios-excel.js  Actualizar precios desde el Excel del proveedor.
+js/13-usuarios-y-billetes.js       Perfiles Local / Administrativo, calculadora de billetes.
+js/14-gastos-y-compras.js          Gastos, compras, proveedores, deudas con proveedores.
+js/15-cuentas-y-formas-de-pago.js  Cuentas, formas de pago, saldos por cuenta.
+js/16-finanzas.js                  Panel de finanzas, gastos personales.
+js/17-caja.js                      Abrir / cerrar caja, movimientos, historial.
+js/18-encargos.js                  Encargos.
+js/19-configuracion.js             Pantalla de Configuración.
+js/20-sincronizar-y-versiones.js   Botón Sincronizar, versiones anteriores, importar datos.
+js/21-revisar-cuentas.js           Ordenar la cuenta corriente sin cambiar saldos (Configuración → Datos).
+js/22-tablero-semanal.js           Tablero semanal de Envíos (lunes a viernes, envíos + tareas a mano).
+
+CÓMO PEDIR CAMBIOS A CLAUDE
+- Subí SOLO el archivo de la parte que querés cambiar (y index.html si el
+  cambio también toca una pantalla o un botón). Ejemplo: "en Encargos quiero
+  un filtro por fecha" → subí js/18-encargos.js e index.html.
+- Pedile que te devuelva el archivo completo con el mismo nombre y reemplazalo
+  en la carpeta.
+- Si Claude necesita ver otra parte, te lo va a pedir.
+- Los archivos se cargan en el orden de los números. Una función puede usarse
+  desde cualquier archivo; solo el código que corre al abrir la página (fuera
+  de funciones) tiene que estar después de lo que usa.
+
+CARPETA historial/
+- Notas de versiones anteriores (por qué se hizo cada cambio). Antes estaban
+  dentro del código; se movieron acá para que los archivos sean más cortos.
+- En el código quedó una línea por nota con lo esencial y "(historial no publicado: ...)".
+- No hace falta mandarla a Claude salvo que quieras investigar por qué algo
+  se hizo de cierta forma.

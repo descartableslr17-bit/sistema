@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LR — Rescate de copias</title>
+<style>
+body{font-family:Arial,sans-serif;background:#f7f6f2;color:#1c1b18;padding:20px;max-width:760px;margin:0 auto}
+h1{font-size:22px} .box{background:#fff;border:1px solid #ddd;border-radius:10px;padding:16px;margin:12px 0}
+button{font-size:16px;padding:12px 18px;border-radius:8px;border:none;background:#1c1b18;color:#fff;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:13px} td,th{border-bottom:1px solid #eee;padding:6px;text-align:left}
+.ok{color:#1a5c1a;font-weight:bold}.mal{color:#8b1a1a}
+</style></head><body>
+<h1>🛟 Rescate de copias del sistema</h1>
+<p>Esta página <b>no abre el sistema ni se conecta a la nube</b>. Solo lee las copias que este navegador guardó y las descarga en un archivo.</p>
+<div class="box" id="resumen">Leyendo…</div>
+<div class="box"><button onclick="descargar()">⬇️ Descargar las copias</button>
+<p style="font-size:13px;color:#666">Se descarga un archivo <b>LR_rescate_….json</b>. Mandáselo a Claude.</p></div>
+<script>
+// Lee todo lo que el sistema guardó en este navegador (claves lr_...) sin tocar nada.
+function leer(){
+  const out={origen:location.origin+location.pathname, fecha:new Date().toISOString(), claves:{}};
+  for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(/^lr_|^__/.test(k)) out.claves[k]=localStorage.getItem(k); }
+  return out;
+}
+function cuenta(db){ try{ const d=typeof db==='string'?JSON.parse(db):db; return {clientes:(d.clientes||[]).length, ventas:(d.ventas||[]).length, deudas:(d.cuentaCorriente||[]).length, pagos:(d.pagosCC||[]).length, cajas:((d.cajas||{}).local||[]).length, productos:(d.productos||[]).length}; }catch(e){ return null; } }
+function fila(nombre, c){ return '<tr><td>'+nombre+'</td>'+(c?['clientes','ventas','deudas','pagos','cajas','productos'].map(k=>'<td class="'+(k==='clientes'&&c[k]>5?'ok':'')+'">'+c[k]+'</td>').join(''):'<td colspan="6" class="mal">no se pudo leer</td>')+'</tr>'; }
+function mostrar(){
+  const r=leer(); let h='<b>Este navegador</b> ('+r.origen+')<br><br><table><tr><th>Copia</th><th>Clientes</th><th>Ventas</th><th>Deudas</th><th>Pagos</th><th>Cajas</th><th>Productos</th></tr>';
+  if(r.claves.lr_v3) h+=fila('Datos actuales', cuenta(r.claves.lr_v3));
+  try{ JSON.parse(r.claves.lr_v3_backups||'[]').forEach(b=>{ h+=fila('Respaldo '+new Date(b.ts).toLocaleString('es-AR'), cuenta(b.data)); }); }catch(e){}
+  if(r.claves.lr_v3_copia_sin_subir) h+=fila('Copia sin subir '+(r.claves.lr_v3_copia_sin_subir_fecha||''), cuenta(r.claves.lr_v3_copia_sin_subir));
+  if(r.claves.lr_v3_sync_base){ try{ h+=fila('Última versión de la nube conocida', cuenta(JSON.parse(r.claves.lr_v3_sync_base).datos)); }catch(e){} }
+  h+='</table>'; if(!Object.keys(r.claves).length) h='En este navegador no hay copias del sistema.';
+  document.getElementById('resumen').innerHTML=h;
+}
+function descargar(){
+  const r=leer(); const blob=new Blob([JSON.stringify(r)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download='LR_rescate_'+(location.protocol==='file:'?'carpeta':'web')+'_'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.json';
+  document.body.appendChild(a); a.click(); a.remove();
+}
+mostrar();
+</script></body></html>

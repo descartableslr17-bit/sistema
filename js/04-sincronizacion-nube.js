@@ -382,6 +382,14 @@ let _syncDiagnostico=null;
 // v162 — "¿Hay algo para subir?" Se decide con las MISMAS reglas que arman la subida (registro por
 // registro, por id), no comparando las listas en orden. Antes, dos listas con los mismos registros en
 // distinto orden se veían "distintas" para siempre, y la v161 reintentaba sin parar (gastaba el cupo).
+// v171 — Freno: un guardado nunca puede borrar de golpe la mayor parte de los datos.
+function _syncBorradoMasivo(antes, despues){
+  const largo=x=>Array.isArray(x)?x.length:0;
+  for(const k of ['clientes','productos']){ const a=largo(antes[k]), d=largo(despues[k]); if(a>=10 && d<a*0.5) return k+': '+a+' → '+d; }
+  for(const k of ['ventas','cuentaCorriente','pagosCC','movimientosCaja','presupuestos']){ const a=largo(antes[k]), d=largo(despues[k]); if(a>=10 && d<a*0.5) return k+': '+a+' → '+d; }
+  const cajaA=largo((antes.cajas||{}).local), cajaD=largo((despues.cajas||{}).local); if(cajaA>=10 && cajaD<cajaA*0.5) return 'cajas: '+cajaA+' → '+cajaD;
+  return null;
+}
 function _syncMismo(a,b){ const ops=[]; _syncDif(a,b,[],ops); return ops.length===0; }
 function _syncResumenOps(a,b){
   const ops=[]; _syncDif(a,b,[],ops);
@@ -442,6 +450,8 @@ async function _syncSubir(){
       const local=_syncVista(db);
       const base=_syncBase || servidor;
       const r=_syncCombinar(servidor, local, base);
+      const peligro=_syncBorradoMasivo(servidor, r.combinado);
+      if(peligro){ const e=new Error(peligro); e.code='lr-borrado-masivo'; throw e; }
       const dif=calcularCamposModificados(servidor, r.combinado);
       const lm=Date.now();
       const escribe=Object.keys(dif.payload).length>0 || !doc.exists;
@@ -453,6 +463,7 @@ async function _syncSubir(){
     });
   }catch(e){
     _syncSubiendo=false;
+    if(e && e.code==='lr-borrado-masivo'){ _syncFrenar(e.message); try{ alert('⚠️ El sistema frenó un guardado que iba a borrar muchos datos de la nube ('+e.message+'). No se guardó nada. Avisale a Claude.'); }catch(e2){} return; }
     const cupo = e && (e.code==='resource-exhausted' || /quota|exhausted/i.test(e.message||''));
     console.warn(cupo?'Firebase: límite diario alcanzado (se reintenta en 10 minutos).':'No se pudo subir a la nube (queda pendiente, se reintenta solo):', e);
     _syncIndicador(cupo?'cupo':'pendiente');
@@ -498,8 +509,11 @@ function _syncRecibirDeNube(datosNube){
   _syncStats.lecturasOyente++;
   // datosNube === null: el documento todavía no existe en la nube (primera
   // vez). En ese caso lo local se sube entero, no se borra.
+  // v171 — CORRECCIÓN GRAVE: antes, "no existe el documento" (que Firebase también responde cuando NO
+  // PUDO leer, p.ej. sin cupo o sin conexión en un dispositivo nuevo) se tomaba como "nube vacía" y se
+  // subían los datos de ejemplo encima de los reales (pérdida del 9/12/2026). Ahora no se hace nada.
+  if(datosNube===null || datosNube===undefined){ console.warn('Sincronización: la nube no devolvió datos; no se hace nada.'); return; }
   const nube=_syncVista(datosNube||{});
-  if(!_syncBase && datosNube===null) _syncBase={};
   if(!_syncBase){
     _syncBase=_syncCargarBaseGuardada();
     if(_syncBase) console.log('Sincronización: se encontraron cambios locales de la sesión anterior; se combinan con la nube.');

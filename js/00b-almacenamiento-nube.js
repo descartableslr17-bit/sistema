@@ -365,6 +365,8 @@ const FS_DOC = {
       alCambiar({exists:true, id:'datos', ref:FS_DOC, data:function(){ return _lrClon(logico); }, metadata:{hasPendingWrites:false}});
     };
     const unsubMeta=FS_DOC_META.onSnapshot(function(d){
+      // v171: "no existe" sacado de la memoria del navegador (sin haber hablado con la nube) no cuenta
+      if(!d.exists && d.metadata && d.metadata.fromCache) return;
       meta=d.exists?d.data():null; metaLlego=true;
       if(meta && _lrHaceFaltaMigrar(meta) && !_lrMigracionEnCurso){
         _lrMigrarSiHaceFalta(meta).catch(function(e){ console.warn('No se pudo dividir los datos todavía:', e); });

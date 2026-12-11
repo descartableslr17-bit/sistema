@@ -421,30 +421,58 @@ function copiarComprobanteComoImagen(){
     alert('No se pudo cargar la herramienta de imágenes. Revisá tu conexión a internet e intentá de nuevo.');
     return;
   }
-  toast('Generando imagen...');
-  html2canvas(contenido,{scale:2,backgroundColor:'#ffffff'}).then(function(canvas){
-    canvas.toBlob(function(blob){
-      if(!blob){
-        alert('Hubo un error generando la imagen del comprobante.');
-        return;
-      }
-      if(navigator.clipboard && typeof ClipboardItem!=='undefined'){
-        navigator.clipboard.write([new ClipboardItem({'image/png':blob})]).then(function(){
-          toast('✅ Imagen copiada — pegala con Ctrl+V');
-        }).catch(function(e){
-          console.warn('No se pudo copiar la imagen del comprobante al portapapeles, se descarga como respaldo:',e);
-          descargarBlobComprobante(blob);
-          toast('No se pudo copiar directo — se descargó la imagen');
-        });
-      } else {
-        descargarBlobComprobante(blob);
-        toast('Este navegador no admite copiar imágenes — se descargó en su lugar');
-      }
-    },'image/png');
-  }).catch(function(e){
+  var promesa=_lrCapturarComprobante();
+  var fallo=function(e){
     console.error(e);
     alert('Hubo un error generando la imagen del comprobante.');
+  };
+  if(navigator.clipboard && typeof ClipboardItem!=='undefined'){
+    toast('⏳ Copiando imagen…');
+    // v172: se le pasa al portapapeles la imagen "en camino" (promesa) dentro del mismo
+    // clic; Chrome la escribe apenas está lista y el ✅ sale recién cuando ya se puede pegar.
+    var escribir;
+    try{ escribir=navigator.clipboard.write([new ClipboardItem({'image/png':promesa})]); }
+    catch(e){ escribir=promesa.then(function(blob){ return navigator.clipboard.write([new ClipboardItem({'image/png':blob})]); }); }
+    escribir.then(function(){
+      toast('✅ Imagen copiada — ya podés pegarla con Ctrl+V');
+    }).catch(function(e){
+      promesa.then(function(blob){
+        console.warn('No se pudo copiar la imagen del comprobante al portapapeles, se descarga como respaldo:',e);
+        descargarBlobComprobante(blob);
+        toast('No se pudo copiar directo — se descargó la imagen');
+      }).catch(fallo);
+    });
+  } else {
+    promesa.then(function(blob){
+      descargarBlobComprobante(blob);
+      toast('Este navegador no admite copiar imágenes — se descargó en su lugar');
+    }).catch(fallo);
+  }
+}
+// v172: arma la imagen del comprobante abierto. Es mucho más rápida que antes porque
+// html2canvas ya no copia toda la pantalla del sistema (miles de elementos ocultos):
+// solo el comprobante y lo que lo contiene. Si el comprobante no cambió, reusa la
+// imagen ya preparada (se empieza a preparar al abrir el menú Imprimir).
+var _lrCapturaCache=null;
+function _lrCapturarComprobante(){
+  var termico=document.getElementById('comprobante-termico-content');
+  var normal=document.getElementById('comprobante-venta-content');
+  var el=(termico && termico.style.display!=='none') ? termico : normal;
+  if(!el || !el.innerHTML.trim()) return Promise.reject(new Error('No hay comprobante abierto'));
+  if(typeof html2canvas==='undefined') return Promise.reject(new Error('html2canvas no cargó'));
+  var clave=el.id+'|'+el.innerHTML;
+  if(_lrCapturaCache && _lrCapturaCache.clave===clave) return _lrCapturaCache.promesa;
+  var promesa=html2canvas(el,{scale:2, backgroundColor:'#ffffff', logging:false,
+    ignoreElements:function(n){
+      if(n===el || n.contains(el) || el.contains(n)) return false;
+      return !(n.closest && n.closest('head'));
+    }
+  }).then(function(canvas){
+    return new Promise(function(res,rej){ canvas.toBlob(function(b){ b?res(b):rej(new Error('No se pudo armar la imagen')); },'image/png'); });
   });
+  _lrCapturaCache={clave:clave, promesa:promesa};
+  promesa.catch(function(){ if(_lrCapturaCache && _lrCapturaCache.promesa===promesa) _lrCapturaCache=null; });
+  return promesa;
 }
 function descargarBlobComprobante(blob){
   var url=URL.createObjectURL(blob);

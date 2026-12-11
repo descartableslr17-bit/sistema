@@ -772,6 +772,9 @@ function toggleMenuImprimir(e){
     }
     m.style.left=Math.min(r.left, window.innerWidth-200)+'px';
     m.style.display='block';
+    // v172: la imagen del comprobante se empieza a preparar apenas se abre el menú,
+    // así "Copiar imagen" queda listo casi al instante.
+    try{ if(typeof _lrCapturarComprobante==='function') setTimeout(function(){ _lrCapturarComprobante().catch(function(){}); },50); }catch(e2){}
   } else {
     m.style.display='none';
   }

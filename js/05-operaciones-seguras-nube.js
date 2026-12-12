@@ -828,8 +828,8 @@ function imprimirTermico58(){
   d.open();
   d.write('<!doctype html><html><head><meta charset="utf-8"><title>Ticket</title><style id="pg">@page{margin:0}'+
     'html,body{margin:0;padding:0;background:#fff;color:#000}'+
-    'body{width:43mm;padding:0 0 0 3mm;box-sizing:content-box}'+
-    'body>div{max-width:none!important;width:100%!important;padding:0!important;margin:0!important;font-size:10px!important;box-sizing:border-box;word-break:break-word}'+
+    'body{width:46mm;padding:0 0 0 1mm;box-sizing:content-box}'+
+    'body>div{max-width:none!important;width:100%!important;padding:0!important;margin:0!important;font-size:12px!important;box-sizing:border-box;word-break:break-word}'+
     '</style></head><body>'+ticket+'</body></html>');
   d.close();
   setTimeout(function(){

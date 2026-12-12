@@ -1038,25 +1038,31 @@ function construirTicketLocalHTML(v,cli){
     ? '<div style="font-size:10px;color:#000;margin:4px 0 8px">'+medioLinesTicket.join('<br>')+'</div>'
     : '';
 
-  return '<div style="font-family:\'Courier New\',monospace;max-width:340px;margin:0 auto;padding:16px 20px;font-size:13px;line-height:1.5;background:#fff">'+
+  // v173: ticket nuevo — Wp desde Configuración, "TICKET N°" + "No válido como factura",
+  // fecha dd/mm/aaaa, cliente solo si la venta tiene uno, sin emoji (la térmica no lo imprime).
+  var cfgT=db.config||{};
+  var wpT=String(cfgT.negWp||'3518181085').trim();
+  var dirT=String(cfgT.negDir||'Av. Gandhi 224, Córdoba').trim();
+  return '<div style="font-family:\'Courier New\',monospace;max-width:340px;margin:0 auto;padding:16px 20px;font-size:13px;line-height:1.45;background:#fff;color:#000">'+
     '<div style="text-align:center;margin-bottom:8px">'+
-    '<div style="font-size:13px;font-weight:700;letter-spacing:2px">LR DESCARTABLES</div>'+
-    '<div style="font-size:11px;color:#000;font-weight:600">Av. Gandhi 224 — Córdoba</div>'+
-    '<div style="font-size:11px;color:#000;font-weight:600">Tel: 351-XXXXXXX</div></div>'+
-    '<div style="border-top:3px double #333;border-bottom:3px double #333;padding:4px 0;text-align:center;margin-bottom:10px">'+
-    '<div style="font-size:13px;font-weight:700;letter-spacing:1px">REMITO #'+String(v.id).padStart(6,'0')+'</div>'+
-    '<div style="font-size:11px;font-weight:600">Fecha: '+v.fecha+' '+v.hora+'</div>'+
-    '<div style="font-size:11px;font-weight:600">Cliente: '+(cli?cli.nombre:'Consumidor Final')+'</div>'+
-    '<div style="font-size:11px;font-weight:600">Pago: '+v.pago+'</div></div>'+
+    '<div style="font-size:16px;font-weight:700;letter-spacing:1px">LR DESCARTABLES</div>'+
+    '<div style="font-size:12px;font-weight:600">'+dirT+'</div>'+
+    (wpT?'<div style="font-size:12px;font-weight:600">Wp: '+wpT+'</div>':'')+'</div>'+
+    '<div style="border-top:3px double #000;border-bottom:3px double #000;padding:5px 0;text-align:center;margin-bottom:8px">'+
+    '<div style="font-size:15px;font-weight:700;letter-spacing:1px">TICKET N° '+String(v.id).padStart(6,'0')+'</div>'+
+    '<div style="font-size:11px;font-weight:600">No válido como factura</div>'+
+    '<div style="font-size:12px;font-weight:600;margin-top:3px">'+fechaARFicha(v.fecha)+(v.hora?'  '+v.hora:'')+'</div>'+
+    (cli?'<div style="font-size:12px;font-weight:700">Cliente: '+cli.nombre+'</div>':'')+
+    '<div style="font-size:12px;font-weight:600">Pago: '+v.pago+'</div></div>'+
     '<div style="border-bottom:1px dashed #999;margin-bottom:6px">'+itemsHtml+'</div>'+
     descGenHtml+
-    '<div style="display:flex;justify-content:space-between;font-size:15px;font-weight:700;margin-bottom:8px">'+
-    '<span>TOTAL VENTA</span><span>'+fmt(v.total)+'</span></div>'+
+    '<div style="display:flex;justify-content:space-between;font-size:18px;font-weight:700;margin:4px 0 8px">'+
+    '<span>TOTAL</span><span>'+fmt(v.total)+'</span></div>'+
     recargoHtml+
     deudaHtmlTicket+
     totalCobradoHtmlTicket+
     mediosHtmlTicket+
-    '<div style="border-top:3px double #333;padding-top:8px;text-align:center;font-size:12px;color:#000;font-weight:600">Gracias por elegirnos 🙏</div>'+
+    '<div style="border-top:3px double #333;padding-top:8px;text-align:center;font-size:12px;color:#000;font-weight:700">¡Gracias por elegirnos!</div>'+
     '</div>';
 }
 function mostrarTicketLocal(v,cli){

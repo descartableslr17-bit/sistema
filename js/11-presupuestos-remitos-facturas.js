@@ -987,9 +987,9 @@ function construirTicketLocalHTML(v,cli){
     var linea=nombre+variante;
     // Impresión térmica clarita: se cambiaron los grises (#555/#888) a negro y se pasó a negrita el texto funcional (nombre de producto, cantidad/precio, cl… (historial no publicado: 11-presupuestos-remitos-facturas.md)
     return '<div style="margin:6px 0"><span style="font-weight:600">'+linea+'</span><br>'+
-      '<span style="display:flex;justify-content:space-between;font-weight:600">'+
+      '<span style="display:flex;justify-content:space-between;gap:6px;font-weight:600">'+
       '<span>'+cantPrecioParaMostrar(v,i).cant+' x '+fmt(cantPrecioParaMostrar(v,i).precio)+(i.descuento?'  <span style="color:#000;font-size:11px;font-weight:400">(-'+i.descuento+'%)</span>':'')+'</span>'+
-      '<span>'+fmt(i.subtotal)+'</span></span></div>'+
+      '<span style="white-space:nowrap">'+fmt(i.subtotal)+'</span></span></div>'+
       '<div style="border-top:1px dashed #999;margin:4px 0"></div>';
   }).join('');
 
@@ -1053,10 +1053,11 @@ function construirTicketLocalHTML(v,cli){
     '<div style="font-size:11px;font-weight:600">No válido como factura</div>'+
     '<div style="font-size:12px;font-weight:600;margin-top:3px">'+fechaARFicha(v.fecha)+(v.hora?'  '+v.hora:'')+'</div>'+
     (cli?'<div style="font-size:12px;font-weight:700">Cliente: '+cli.nombre+'</div>':'')+
-    '<div style="font-size:12px;font-weight:600">Pago: '+v.pago+'</div></div>'+
+    (v.pago?'<div style="font-size:12px;font-weight:600">Pago: '+v.pago+'</div>':(v.estado==='pendiente'?'<div style="font-size:12px;font-weight:600">A cuenta corriente</div>':''))+'</div>'+
     '<div style="border-bottom:1px dashed #999;margin-bottom:6px">'+itemsHtml+'</div>'+
     descGenHtml+
-    '<div style="display:flex;justify-content:space-between;font-size:18px;font-weight:700;margin:4px 0 8px">'+
+    // El total nunca se corta: el número va siempre en un renglón y, si es muy largo, la letra se achica.
+    '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;white-space:nowrap;font-size:'+(fmt(v.total).length<=9?18:(fmt(v.total).length<=11?15:13))+'px;font-weight:700;margin:4px 0 8px">'+
     '<span>TOTAL</span><span>'+fmt(v.total)+'</span></div>'+
     recargoHtml+
     deudaHtmlTicket+

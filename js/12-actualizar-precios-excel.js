@@ -106,7 +106,11 @@ function abrirModalActualizarPrecios(){
 // — se llama al cargar el Excel, y de nuevo cada vez que se resuelve
 // un producto (crear nuevo o "Editar este"), sin tocar la tabla de
 // "productos encontrados" ni exigir volver a subir el archivo.
+function renderAvisosListaPrecios(){
+  const w=document.getElementById('avisos-lp-wrap'); if(w) w.innerHTML=htmlAvisosListaPrecios(revisarCambiosListaPrecios());
+}
 function renderRevisionPrecios(){
+  try{ renderAvisosListaPrecios(); }catch(e){}
   const wrap=document.getElementById('revision-wrap');
   if(!wrap) return;
   const revision=(preciosData&&preciosData._revision)||[];
@@ -203,50 +207,145 @@ function renderNoEncontradosPrecios(){
   html+='<div style="margin-top:4px;font-size:11px;color:var(--text3)">Si alguno de estos ya existe con otro nombre en el sistema, cancelá y corregí el nombre en el Excel antes de confirmar, para que no se cree un duplicado.</div>';
   wrap.innerHTML=html;
 }
+// ── v173: columnas por TÍTULO ──
+// Busca la fila de títulos (la que tiene una celda "PRODUCTOS") y ahí:
+//   • nombre  → "PRODUCTOS"
+//   • costo   → título con "COMPRA" o "COSTO" (ej. "PRECIO COMPRA ")
+//   • %       → título con "%" o "AUMENTO" (ej. "% DE AUMENTO", celda combinada D:H)
+//   • precios → título con "CANTIDAD" o "VENTA" (ej. "CANTIDAD Y PRECIOS", combinada I:M)
+// Un título combinado abarca todas sus columnas; si no está combinado, el grupo
+// llega hasta el próximo título (máximo 5). Cualquier otro título ("Proveedor",
+// "Precio general" de las listas viejas, notas…) se ignora. Si falta alguno de
+// los cuatro, no se carga nada.
+function _normTituloLP(v){
+  return String(v==null?'':v).normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/\s+/g,' ').trim();
+}
+function detectarColumnasListaPrecios(ws, rows){
+  const ref=ws['!ref']?XLSX.utils.decode_range(ws['!ref']):{s:{r:0,c:0}};
+  const r0=ref.s.r, c0=ref.s.c;
+  const letra=c=>XLSX.utils.encode_col(c+c0);
+  let fila=-1;
+  for(let i=0;i<Math.min(15,rows.length);i++){
+    if((rows[i]||[]).some(c=>_normTituloLP(c)==='PRODUCTOS')){ fila=i; break; }
+  }
+  if(fila<0) return {ok:false, mensaje:'No encontré la fila de títulos (una celda que diga "PRODUCTOS") en las primeras 15 filas.'};
+  const t=(rows[fila]||[]).map(_normTituloLP);
+  const merges=(ws['!merges']||[]).map(m=>({r1:m.s.r-r0,r2:m.e.r-r0,c1:m.s.c-c0,c2:m.e.c-c0}));
+  const conTitulo=t.map((x,i)=>x?i:-1).filter(i=>i>=0);
+  const grupo=(c)=>{
+    const m=merges.find(m=>m.r1<=fila&&m.r2>=fila&&m.c1===c);
+    if(m) return Array.from({length:Math.min(5,m.c2-m.c1+1)},(_,k)=>c+k);
+    const sig=conTitulo.find(i=>i>c); const fin=Math.min(c+5, sig==null?c+5:sig);
+    return Array.from({length:Math.max(1,fin-c)},(_,k)=>c+k);
+  };
+  const nombre=t.indexOf('PRODUCTOS');
+  const costo=t.findIndex(x=>/COMPRA|COSTO/.test(x));
+  const pct0=t.findIndex(x=>/%|AUMENTO/.test(x));
+  const pv0=t.findIndex(x=>/CANTIDAD|VENTA/.test(x));
+  const faltan=[];
+  if(costo<0) faltan.push('"PRECIO COMPRA"');
+  if(pct0<0) faltan.push('"% DE AUMENTO"');
+  if(pv0<0) faltan.push('"CANTIDAD Y PRECIOS"');
+  if(faltan.length) return {ok:false, mensaje:'En la fila '+(fila+r0+1)+' de títulos no encontré: '+faltan.join(', ')+'.'};
+  const pct=grupo(pct0), pv=grupo(pv0);
+  const usadas=[nombre,costo].concat(pct,pv);
+  if(new Set(usadas).size!==usadas.length) return {ok:false, mensaje:'Los títulos de la fila '+(fila+r0+1)+' se superponen (revisá las celdas combinadas).'};
+  const rango=a=>a.length>1?letra(a[0])+' a '+letra(a[a.length-1]):letra(a[0]);
+  const ignoradas=conTitulo.filter(i=>!usadas.includes(i)).map(i=>letra(i)+' ("'+String(rows[fila][i]).trim()+'")');
+  return {ok:true, fila, nombre, costo, pct, pv,
+    resumen:{filaTitulos:fila+r0+1, nombre:letra(nombre), costo:letra(costo), pct:rango(pct), pv:rango(pv), ignoradas}};
+}
+function avisarErrorListaPrecios(msg){
+  preciosData=[];
+  const dz=document.getElementById('drop-zone-precios');
+  if(dz) dz.innerHTML='<div style="font-size:24px">⛔</div><div style="font-weight:600;color:var(--red-text,#b00)">'+msg+'</div><div style="font-size:11px;color:var(--text3);margin-top:4px">Cerrá esta ventana y volvé a abrirla para subir otro archivo.</div>';
+  const pv=document.getElementById('precios-preview'); if(pv) pv.style.display='none';
+  const b=document.getElementById('btn-confirmar-precios'); if(b) b.disabled=true;
+  alert(msg);
+}
+// v173: control antes de guardar. Compara lo que va a quedar con lo que hay hoy.
+function revisarCambiosListaPrecios(){
+  const av={costoMayor:[], cambioCosto:[], cambioPrecio:[], pierdeVariantes:[]};
+  const pct=(a,b)=>Math.round(Math.abs(a-b)/b*100);
+  (preciosData||[]).forEach(f=>{
+    if(f.nuevo || !f.prod) return;
+    const p=f.prod;
+    const vars=parsearVariantesFilaExcel(p.nombre,f.variantesHeader,f.pcts,f.pvs,f.costo);
+    const tieneVars=p.variantes&&p.variantes.length;
+    let precioPrincipal=0;
+    if(tieneVars&&vars.length) precioPrincipal=vars[0].precio;
+    else if(!tieneVars) precioPrincipal=f.pv1>0?f.pv1:(f.costo>0&&f.pct1>0?Math.ceil(f.costo*(1+f.pct1/100)/100)*100:0);
+    if(f.costo>0 && precioPrincipal>0 && f.costo>precioPrincipal)
+      av.costoMayor.push(p.nombre+': compra '+fmt(f.costo)+' / venta '+fmt(precioPrincipal));
+    if(f.costo>0 && p.costo>0 && pct(f.costo,p.costo)>50)
+      av.cambioCosto.push(p.nombre+': '+fmt(p.costo)+' → '+fmt(f.costo));
+    if(tieneVars && vars.length){
+      vars.forEach(v=>{
+        const vieja=p.variantes.find(x=>normVarExcel(x.nombre)===normVarExcel(v.nombre));
+        if(vieja && vieja.precio>0 && pct(v.precio,vieja.precio)>50) av.cambioPrecio.push(p.nombre+' ('+v.nombre+'): '+fmt(vieja.precio)+' → '+fmt(v.precio));
+      });
+      const quedan=p.variantes.filter(x=>!vars.some(v=>normVarExcel(v.nombre)===normVarExcel(x.nombre)));
+      if(quedan.length) av.pierdeVariantes.push(p.nombre+': se quita '+quedan.map(x=>x.nombre).join(', '));
+    } else if(!tieneVars && precioPrincipal>0 && p.precio>0 && pct(precioPrincipal,p.precio)>50){
+      av.cambioPrecio.push(p.nombre+': '+fmt(p.precio)+' → '+fmt(precioPrincipal));
+    }
+  });
+  av.total=av.costoMayor.length+av.cambioCosto.length+av.cambioPrecio.length+av.pierdeVariantes.length;
+  return av;
+}
+function htmlAvisosListaPrecios(av){
+  if(!av.total) return '<div style="margin:8px 0;padding:8px 10px;border-radius:var(--radius);background:var(--green-bg,#e8f5e9);color:var(--green-text,#1b5e20);font-size:12px;font-weight:600">✅ Control: ningún costo mayor al precio de venta, ningún cambio de más de 50% y ningún producto pierde variantes.</div>';
+  const bloque=(titulo,arr)=>arr.length?'<div style="margin-top:6px"><b>'+titulo+' ('+arr.length+')</b><div style="max-height:110px;overflow:auto;font-size:11px;line-height:1.5">'+arr.slice(0,60).map(x=>'• '+x).join('<br>')+(arr.length>60?'<br>… y '+(arr.length-60)+' más':'')+'</div></div>':'';
+  return '<div style="margin:8px 0;padding:8px 10px;border-radius:var(--radius);border:2px solid var(--red-text,#b00);background:var(--red-bg,#fdecea);color:var(--red-text,#b00);font-size:12px">'+
+    '<div style="font-weight:700">⚠️ Revisá antes de confirmar: '+av.total+' aviso(s). Si ves muchos, puede que las columnas estén corridas: cancelá y no se guarda nada.</div>'+
+    bloque('Costo mayor que el precio de venta',av.costoMayor)+
+    bloque('Precio de compra cambia más de 50%',av.cambioCosto)+
+    bloque('Precio de venta cambia más de 50%',av.cambioPrecio)+
+    bloque('Productos que pierden variantes',av.pierdeVariantes)+'</div>';
+}
+function htmlColumnasListaPrecios(r){
+  return '<div style="margin-bottom:8px;padding:8px 10px;border-radius:var(--radius);background:var(--bg2);font-size:12px;line-height:1.6">'+
+    '<b>📋 Columnas que se usaron</b> (títulos en la fila '+r.filaTitulos+'):<br>'+
+    'Producto: <b>'+r.nombre+'</b> · Precio de compra: <b>'+r.costo+'</b> · % de aumento: <b>'+r.pct+'</b> · Precios de venta: <b>'+r.pv+'</b>'+
+    (r.ignoradas.length?'<br><span style="color:var(--text3)">No se usan: '+r.ignoradas.join(', ')+'</span>':'')+'</div>';
+}
 function handleFilePrecios(file){
   if(!file)return;
   const reader=new FileReader();
   reader.onload=function(e){
     const data=new Uint8Array(e.target.result);
     const wb=XLSX.read(data,{type:'array'});
-    // Buscar la hoja de lista de precios por nombre
+    // v173: SOLO la hoja de la lista de precios (nunca "Hoja1" ni las de comparación).
     const sheetName=wb.SheetNames.find(s=>s.trim().toUpperCase()==='LISTA DE PRECIOS LR')||
-                    wb.SheetNames.find(s=>s.toUpperCase().includes('LISTA DE PRECIOS'))||
-                    wb.SheetNames.find(s=>s.toUpperCase().includes('LISTA'))||
-                    wb.SheetNames[1]||wb.SheetNames[0];
-    console.log('Hojas disponibles:', wb.SheetNames, '→ Usando:', sheetName);
+                    wb.SheetNames.find(s=>s.toUpperCase().includes('LISTA DE PRECIOS'));
+    if(!sheetName){ avisarErrorListaPrecios('No encontré la hoja "LISTA DE PRECIOS LR" en este archivo (hojas: '+wb.SheetNames.join(', ')+'). No se cargó nada.'); return; }
     const ws=wb.Sheets[sheetName];
-    const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:true});
-    console.log('Total filas leídas:', rows.length, '| Fila 6 (muestra):', rows[5]);
-    // Detectar dinámicamente en qué columna arranca la tabla (buscando el texto real "PRODUCTOS" del encabezado) en vez de asumir una posición fija (historial no publicado: 12-actualizar-precios-excel.md)
-    let baseCol=0;
-    for(let i=0;i<Math.min(15,rows.length);i++){
-      const idx=(rows[i]||[]).findIndex(c=>typeof c==='string'&&c.trim().toUpperCase()==='PRODUCTOS');
-      if(idx!==-1){ baseCol=idx; break; }
-    }
-    console.log('Columna base detectada (donde está "PRODUCTOS"):', baseCol, baseCol===0?'(igual que antes)':'(desplazada — se ajusta automáticamente)');
+    const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:true,blankrows:true});
+    // v173: las columnas se buscan por los TÍTULOS de la fila de encabezado, no por posición.
+    const cols=detectarColumnasListaPrecios(ws, rows);
+    if(!cols.ok){ avisarErrorListaPrecios(cols.mensaje+' No se cargó nada.'); return; }
+    console.log('Lista de precios → hoja', sheetName, '| columnas', cols.resumen);
     preciosData=[];
     const matchados=[];
     const noEncontrados=[];
     const revision=[]; // v031 — filas sin match exacto pero con candidatos parciales: requieren confirmación manual
     let catActual='';
     let variantesHeader=['','','','',''];
-    rows.forEach(row=>{
-      // Mismo layout relativo de siempre (nombre, luego +2 costo, +3..+8
-      // márgenes, +8..+13 precios de venta), pero arrancando desde
-      // baseCol en vez de asumir 0 fijo.
-      const nombre=String(row[baseCol]||'').trim();
-      const costo=+row[baseCol+2]||0;
-      // Leemos hasta 6 variantes posibles (por si algún producto tuviera más en el futuro)
-      const pcts=[3,4,5,6,7,8].map(i=>+row[baseCol+i]||0);
-      const pvs=[8,9,10,11,12,13].map(i=>+row[baseCol+i]||0);
+    rows.forEach((row,ri)=>{
+      if(ri<=cols.fila) return; // título del negocio, contacto, leyenda y la fila de títulos
+      const num=c=>{ const v=row[c]; return typeof v==='number'&&isFinite(v)?v:(+v||0); };
+      const nombre=String(row[cols.nombre]||'').trim();
+      const costo=num(cols.costo);
+      // Siempre 6 posiciones (el resto del importador las espera así); las que no existen valen 0.
+      const pcts=[0,1,2,3,4,5].map(i=>cols.pct[i]!=null?num(cols.pct[i]):0);
+      const pvs=[0,1,2,3,4,5].map(i=>cols.pv[i]!=null?num(cols.pv[i]):0);
       const pv1=pvs[0],pv2=pvs[1],pct1=pcts[0],pct2=pcts[1];
       // Fila de ENCABEZADO de bloque: sin costo ni precios numéricos,
       // pero con texto (nombre de variante) en alguna columna J..N —
       // define la categoría y los nombres de variante que van a
       // heredar todas las filas de producto siguientes.
-      const nombresVariantesEnFila=[8,9,10,11,12].map(i=>{
-        const v=row[baseCol+i];
+      const nombresVariantesEnFila=[0,1,2,3,4].map(i=>{
+        const v=cols.pv[i]!=null?row[cols.pv[i]]:'';
         return (typeof v==='string' && v.trim()) ? v.trim() : '';
       });
       const esEncabezado = !costo && !pv1 && nombresVariantesEnFila.some(v=>v);
@@ -284,8 +383,13 @@ function handleFilePrecios(file){
         }
       }
     });
+    if(!matchados.length && !noEncontrados.length && !revision.length){
+      avisarErrorListaPrecios('Encontré los títulos pero ninguna fila con productos y precios debajo.'); return;
+    }
+    preciosData._columnas=cols.resumen;
     // Preview
-    let html='<div style="font-weight:600;margin-bottom:8px;color:var(--success)">✅ '+matchados.length+' productos encontrados:</div>';
+    let html=htmlColumnasListaPrecios(cols.resumen)+'<div id="avisos-lp-wrap"></div>';
+    html+='<div style="font-weight:600;margin-bottom:8px;color:var(--success)">✅ '+matchados.length+' productos encontrados:</div>';
     html+='<table style="width:100%;font-size:11px;border-collapse:collapse">';
     html+='<thead><tr style="background:var(--bg2)"><th style="padding:4px 6px;text-align:left">Producto</th><th style="padding:4px 6px;text-align:right">Costo</th><th style="padding:4px 6px;text-align:center">%V1</th><th style="padding:4px 6px;text-align:center">%V2</th><th style="padding:4px 6px;text-align:right">Venta V1</th><th style="padding:4px 6px;text-align:right">Venta V2</th></tr></thead><tbody>';
     matchados.slice(0,25).forEach(m=>{
@@ -308,6 +412,7 @@ function handleFilePrecios(file){
     document.getElementById('precios-preview-content').innerHTML=html;
     renderNoEncontradosPrecios();
     renderRevisionPrecios();
+    renderAvisosListaPrecios();
     document.getElementById('precios-preview').style.display='block';
     document.getElementById('btn-confirmar-precios').disabled=preciosData.length===0;
     document.getElementById('drop-zone-precios').innerHTML=`<div style="font-size:24px">✅</div><div style="font-weight:500">${file.name}</div><div style="font-size:11px;color:var(--text3)">${matchados.length} productos para actualizar${revision.length?` — ⚠️ ${revision.length} requieren revisión`:''}</div>`;
@@ -424,6 +529,14 @@ function sincronizarVariantesProducto(prod, variantesFilaExcel){
 
 function confirmarActualizarPrecios(){
   if(!preciosData.length)return;
+  // v173: si el control encontró algo raro, se pide confirmación explícita.
+  const avLP=revisarCambiosListaPrecios();
+  if(avLP.total && !confirm('⚠️ El control encontró '+avLP.total+' aviso(s):\n'+
+      (avLP.costoMayor.length?'• '+avLP.costoMayor.length+' con costo mayor al precio de venta\n':'')+
+      (avLP.cambioCosto.length?'• '+avLP.cambioCosto.length+' con el precio de compra cambiando más de 50%\n':'')+
+      (avLP.cambioPrecio.length?'• '+avLP.cambioPrecio.length+' con el precio de venta cambiando más de 50%\n':'')+
+      (avLP.pierdeVariantes.length?'• '+avLP.pierdeVariantes.length+' que pierden variantes\n':'')+
+      '\nSi son muchos, las columnas pueden estar corridas: tocá Cancelar y no se guarda nada.\n¿Guardar igual?')) return;
   let actualizados=0, creados=0;
   const avisos=[];
   const conVariantesCreadas=[];

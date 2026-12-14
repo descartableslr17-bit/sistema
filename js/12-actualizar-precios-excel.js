@@ -196,11 +196,12 @@ function renderNoEncontradosPrecios(){
   if(!noEncontrados.length){ wrap.innerHTML=''; return; }
   // : estos productos ya no requieren click manual — se crean automáticamente al confirmar (historial no publicado: 12-actualizar-precios-excel.md)
   let html=`<div style="margin-top:10px;font-size:12px;font-weight:600;color:var(--text2)">🆕 ${noEncontrados.length} producto(s) nuevo(s) — se van a crear automáticamente al confirmar:</div>`;
+  const _sinPv=n=>!(n.pv1>0) && !(n.pvs||[]).some(v=>v>0) && !(n.costo>0&&n.pct1>0);
   html+='<table style="width:100%;font-size:11px;border-collapse:collapse;margin-top:6px">';
   noEncontrados.forEach(n=>{
     html+=`<tr style="border-bottom:1px solid var(--border)">
       <td style="padding:4px 6px">${n.nombre}</td>
-      <td style="padding:4px 6px;color:var(--text3)">${n.cat||''}</td>
+      <td style="padding:4px 6px;color:var(--text3)">${n.cat||''}${_sinPv(n)?' <b style="color:var(--red-text,#b00)">· sin precio de venta: no se crea</b>':''}</td>
     </tr>`;
   });
   html+='</table>';
@@ -275,8 +276,13 @@ function revisarCambiosListaPrecios(){
     let precioPrincipal=0;
     if(tieneVars&&vars.length) precioPrincipal=vars[0].precio;
     else if(!tieneVars) precioPrincipal=f.pv1>0?f.pv1:(f.costo>0&&f.pct1>0?Math.ceil(f.costo*(1+f.pct1/100)/100)*100:0);
-    if(f.costo>0 && precioPrincipal>0 && f.costo>precioPrincipal)
-      av.costoMayor.push(p.nombre+': compra '+fmt(f.costo)+' / venta '+fmt(precioPrincipal));
+    // Costo mayor que TODOS sus precios de venta, y que no pasaba ya en el sistema
+    // (hay productos cuyo costo es por bulto y el primer precio por unidad: eso no es un error).
+    const maxNuevo=Math.max(precioPrincipal, ...vars.map(v=>v.precio||0));
+    const maxViejo=Math.max(p.precio||0, ...((p.variantes||[]).map(v=>v.precio||0)));
+    const yaPasaba=(p.costo||0)>0 && maxViejo>0 && p.costo>maxViejo;
+    if(f.costo>0 && maxNuevo>0 && f.costo>maxNuevo && !yaPasaba)
+      av.costoMayor.push(p.nombre+': compra '+fmt(f.costo)+' / venta más alta '+fmt(maxNuevo));
     if(f.costo>0 && p.costo>0 && pct(f.costo,p.costo)>50)
       av.cambioCosto.push(p.nombre+': '+fmt(p.costo)+' → '+fmt(f.costo));
     if(tieneVars && vars.length){
@@ -379,7 +385,7 @@ function handleFilePrecios(file){
           revision.push({nombre,cat:catActual,costo,pct1,pct2,pv1,pv2,pcts,pvs,variantesHeader:variantesHeader.slice(),candidatos:candidatos.map(p=>({id:p.id,nombre:p.nombre}))});
         } else {
           preciosData.push({nuevo:true,nombre,cat:catActual,costo,pct1,pct2,pv1,pv2,pcts,pvs,variantesHeader:variantesHeader.slice()});
-          noEncontrados.push({nombre,costo,pct1,pct2,pv1,pv2,cat:catActual});
+          noEncontrados.push({nombre,costo,pct1,pct2,pv1,pv2,pvs,cat:catActual});
         }
       }
     });
@@ -542,6 +548,7 @@ function confirmarActualizarPrecios(){
   const conVariantesCreadas=[];
   const conVariantesEliminadas=[];
   const productosCreados=[];
+  const nuevosSinPrecio=[];
   const productosSinVariantesEnEstaFila=[]; // aviso: tiene variantes en el sistema pero esta fila no especificó ninguna
 
   preciosData.forEach(fila=>{
@@ -555,6 +562,8 @@ function confirmarActualizarPrecios(){
       if(variantes.length) precio=variantes[0].precio;
       else if(pv1>0) precio=pv1;
       else if(costo>0&&pct1>0) precio=Math.ceil(costo*(1+pct1/100)/100)*100;
+      // v173: un producto nuevo sin ningún precio de venta no se crea (quedaría a $0).
+      if(!(precio>0)){ nuevosSinPrecio.push(nombre); return; }
       const dat={id:_nuevoIdProducto(),codigo:'',nombre,cat:cat||'',precio,costo:costo||0,stock:0,min:0,proveedor:'',variantes};
       db.productos.push(dat);
       productosCreados.push(nombre);
@@ -605,6 +614,7 @@ function confirmarActualizarPrecios(){
   if(productosSinVariantesEnEstaFila.length){
     msg+=`. ⚠️ Revisar: ${productosSinVariantesEnEstaFila.slice(0,3).join(', ')}${productosSinVariantesEnEstaFila.length>3?'...':''} tienen variantes en el sistema pero esta fila del Excel no especificó ninguna — no se tocaron.`;
   }
+  if(nuevosSinPrecio.length) msg+=` — ⚠️ ${nuevosSinPrecio.length} producto(s) nuevo(s) sin precio de venta NO se crearon: ${nuevosSinPrecio.slice(0,3).join(', ')}${nuevosSinPrecio.length>3?'...':''}`;
   const pendientes=(preciosData._revision||[]).length;
   if(pendientes){
     msg+=` — ⚠️ ${pendientes} fila(s) de "Requiere revisión" quedaron sin resolver, esos productos NO se tocaron.`;

@@ -888,6 +888,7 @@ updateInicio();
   if(id==='gastosvida'){renderGastosVida();}
   if(id==='finanzas')renderFinanzasSeccion();
   if(id==='config')renderConfig();
+  if(id==='pendientes'){ if(typeof renderPendientes==='function') renderPendientes(); }
 }
 
 function toast(msg,dur=2200){

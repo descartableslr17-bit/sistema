@@ -441,3 +441,27 @@ button:disabled{opacity:.38;cursor:not-allowed;pointer-events:none}
   .ts-acc{display:flex!important;position:static;justify-content:flex-end;background:none;margin-top:4px}
 }
 @media (max-width:700px){ #v-items{max-height:none!important;overflow:visible!important;padding-right:0!important} }
+
+/* PENDIENTES DEL LOCAL (v175) */
+.pend-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;align-items:start}
+.pend-col{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);overflow:visible;display:flex;flex-direction:column}
+.pend-head{color:#fff;padding:11px 14px;font-weight:600;font-size:14px;display:flex;justify-content:space-between;align-items:center;border-radius:var(--radius-lg) var(--radius-lg) 0 0}
+.pend-cnt{font-size:11px;font-weight:500;background:rgba(255,255,255,.22);padding:2px 9px;border-radius:20px;white-space:nowrap}
+.pend-form{display:flex;gap:6px;padding:12px;border-bottom:1px solid var(--border);background:var(--bg)}
+.pend-form input{height:34px;font-size:13px}
+.pend-add{height:34px;padding:0 13px;font-size:17px;font-weight:600}
+.pend-lista{padding:2px 12px;min-height:60px}
+.pend-it{display:flex;align-items:flex-start;gap:10px;padding:9px 2px;border-bottom:1px solid var(--border);font-size:14px}
+.pend-it:last-child{border-bottom:none}
+.pend-cuerpo{flex:1;min-width:0;word-break:break-word}
+.pend-chk{width:22px;height:22px;border:2px solid var(--border2);border-radius:6px;flex-shrink:0;margin-top:1px;background:var(--surface);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;padding:0;color:#fff}
+.pend-chk:hover{border-color:#1D9E75}
+.pend-chk.on{background:#1D9E75;border-color:#1D9E75}
+.pend-it.hecho .pend-txt{text-decoration:line-through;color:var(--text3)}
+.pend-meta{font-size:11px;color:var(--text3);margin-top:2px}
+.pend-x{border:none;background:none;color:var(--text3);cursor:pointer;font-size:12px;padding:2px 5px;border-radius:4px}
+.pend-x:hover{background:var(--red-bg);color:var(--red-text)}
+.pend-pill{display:inline-block;font-size:11px;font-weight:600;padding:1px 8px;border-radius:20px;margin-left:3px;vertical-align:1px}
+.pend-vacio{color:var(--text3);font-size:13px;padding:14px 2px}
+.pend-ayuda{font-size:11px;color:var(--text3);padding:8px 12px;border-top:1px dashed var(--border)}
+@media (max-width:900px){.pend-grid{grid-template-columns:1fr}}

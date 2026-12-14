@@ -62,6 +62,7 @@ function sincronizarFirebase(){
     document.body.removeChild(overlay);
     actualizarBadgeEncargos();
     if(typeof iniciarListenerCajaLocal==='function') iniciarListenerCajaLocal();
+    if(typeof iniciarPendientes==='function') iniciarPendientes();
     if(typeof migrarListasPreciosSiHaceFalta==='function'){
       migrarListasPreciosSiHaceFalta().then(function(resultadoMigracion){
         // Si la migración no se pudo confirmar (ej (historial no publicado: 02-datos-y-arranque.md)
@@ -87,6 +88,7 @@ function sincronizarFirebase(){
     document.body.removeChild(overlay);
     actualizarBadgeEncargos();
     if(typeof iniciarListenerCajaLocal==='function') iniciarListenerCajaLocal();
+    if(typeof iniciarPendientes==='function') iniciarPendientes();
     if(typeof migrarListasPreciosSiHaceFalta==='function'){
       migrarListasPreciosSiHaceFalta().then(function(resultadoMigracion){
         // Si la migración no se pudo confirmar (ej (historial no publicado: 02-datos-y-arranque.md)

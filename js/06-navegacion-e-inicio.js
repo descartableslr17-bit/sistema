@@ -60,7 +60,7 @@ function totalDelMes(arr, campoMonto, opciones){
 // sus divs hijos) — así el contenedor queda realmente sin datos en el DOM,
 // pero sigue existiendo para el próximo render de ese perfil.
 function vaciarInicioLocal(){
-  ['il-caja','il-ventas','il-envios','il-encargos','il-stock','il-accesos'].forEach(function(id){
+  ['il-caja','il-ventas','il-envios','il-encargos','il-pendientes','il-stock','il-accesos'].forEach(function(id){
     const el = document.getElementById(id);
     if(el) el.innerHTML = '';
   });
@@ -165,6 +165,10 @@ function updateInicioLocal(){
     <div class="stat-row"><span>Pendientes</span><span style="font-weight:600">${encPend}</span></div>
     <div class="stat-row"><span>Listos</span><span style="font-weight:600">${encListo}</span></div>
   `;
+
+  // 4b) Pendientes del local (v175)
+  const _ilPend=document.getElementById('il-pendientes');
+  if(_ilPend && typeof htmlResumenPendientes==='function') _ilPend.innerHTML=htmlResumenPendientes();
 
   // 5) Stock crítico (hasta 5) — mismo criterio que ya existía
   const critLocal = db.productos.filter(p=>p.stock<=p.min).slice(0,5);

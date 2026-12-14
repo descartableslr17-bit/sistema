@@ -1038,7 +1038,7 @@ function construirTicketLocalHTML(v,cli){
     ? '<div style="font-size:10px;color:#000;margin:4px 0 8px">'+medioLinesTicket.join('<br>')+'</div>'
     : '';
 
-  // v173: ticket nuevo — Wp desde Configuración, "TICKET N°" + "No válido como factura",
+  // v174: ticket nuevo — Wp desde Configuración, "TICKET N°" + "No válido como factura",
   // fecha dd/mm/aaaa, cliente solo si la venta tiene uno, sin emoji (la térmica no lo imprime).
   var cfgT=db.config||{};
   var wpT=String(cfgT.negWp||'3518181085').trim();

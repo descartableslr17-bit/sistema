@@ -15,15 +15,15 @@
 <title>LR Descartables — Sistema de Gestión v3</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<link rel="stylesheet" href="css/estilos.css?v=177">
+<link rel="stylesheet" href="css/estilos.css?v=178">
 
 <!-- Firebase SDK -->
 <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
-<script src="js/00-firebase.js?v=177"></script>
-<script src="js/00b-almacenamiento-nube.js?v=177"></script>
-<script src="js/00c-sesion.js?v=177"></script>
+<script src="js/00-firebase.js?v=178"></script>
+<script src="js/00b-almacenamiento-nube.js?v=178"></script>
+<script src="js/00c-sesion.js?v=178"></script>
 </head>
 <body>
 <!-- Aviso que solo se ve si falta la carpeta css (p.ej. si se abrió index.html desde adentro del .zip). estilos.css lo oculta. -->
@@ -97,7 +97,7 @@
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
     <h1>LR Descartables</h1>
   </div>
-  <span class="tag">v177</span>
+  <span class="tag">v178</span>
   <span class="fecha" id="fecha-top"></span>
   <span id="sync-estado" title="Conectando con la nube" style="background:rgba(255,255,255,.1);color:#fff;border-radius:20px;padding:5px 12px;font-size:12px;white-space:nowrap">… Conectando</span>
   <button id="btn-sincronizar" onclick="sincronizarAhora()" style="background:rgba(255,255,255,.1);border:none;color:#fff;border-radius:20px;padding:5px 12px;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:6px" title="Trae los últimos cambios guardados desde la otra computadora">
@@ -856,6 +856,10 @@
         <label>% Recargo tarjeta crédito</label>
         <input type="number" id="v-recargo-credito-pct" min="0" max="100" step="0.01" oninput="this.dataset.tocado='1';recalcTotal()">
       </div>
+      <div class="form-group" id="v-pago-principal-monto-wrap" style="display:none">
+        <label>Monto en esta forma ($)</label>
+        <input type="number" id="v-pago-principal-monto" min="0" placeholder="¿Cuánto paga así?" oninput="_vSplitPrincipalAuto=false;actualizarInfoSplitVenta()">
+      </div>
       <div class="form-group" id="v-monto-recibido-wrap" style="display:none">
         <label>Monto recibido ($)</label>
         <input type="number" id="v-monto-recibido" min="0" oninput="actualizarAvisoMontoRecibido()">
@@ -863,10 +867,18 @@
       </div>
     </div>
     <div id="v-pago-split-wrap" style="display:flex;align-items:center;justify-content:space-between;margin-top:2px;margin-bottom:10px">
-      <button type="button" class="btn" style="font-size:11px;padding:4px 10px" onclick="agregarFormaPagoVenta()">+ Pagó esto con más de una forma</button>
+      <button type="button" id="v-pago-split-btn" class="btn" style="font-size:11px;padding:4px 10px" onclick="agregarFormaPagoVenta()">+ Pagó esto con más de una forma</button>
       <div id="v-pago-split-info" style="font-size:11px;color:var(--text3)"></div>
     </div>
     <div id="v-pago-split-extra"></div>
+    <div id="v-pago-split-panel" class="split-panel" style="display:none">
+      <div class="split-acc">
+        <button type="button" class="split-chip" onclick="agregarFormaPagoVenta()">＋ Agregar otra forma</button>
+        <button type="button" class="split-chip" id="v-split-completar" style="display:none" onclick="completarSplitVenta()"></button>
+      </div>
+      <div id="v-split-recibido-wrap" class="split-recibido" style="display:none">💵 Efectivo que te dio: <input type="number" id="v-split-recibido" min="0" placeholder="opcional" oninput="actualizarInfoSplitVenta()"> <span id="v-split-vuelto"></span></div>
+      <div id="v-split-estado" class="split-estado"></div>
+    </div>
     <div id="v-local-remito-check" style="display:none;margin-top:8px">
       <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;color:var(--text2)">
         <input type="checkbox" id="v-generar-remito" onchange="toggleRemitoLocal(this)" style="width:16px;height:16px;cursor:pointer">
@@ -1562,10 +1574,21 @@
           <label id="g-pago-cuenta-label" style="font-size:12px">Cuenta</label>
           <select id="g-pago-cuenta" style="width:100%"></select>
         </div>
+        <div class="form-group" id="g-pago-principal-monto-wrap" style="display:none;margin-top:6px;padding:0">
+          <label style="font-size:12px">Monto en esta forma ($)</label>
+          <input type="number" id="g-pago-principal-monto" min="0" placeholder="¿Cuánto pagaste así?" style="width:100%" oninput="_gSplitPrincipalAuto=false;actualizarInfoSplitGasto()">
+        </div>
         <div id="g-pago-split-extra" style="margin-top:8px"></div>
         <div id="g-pago-split-btn-wrap" style="display:flex;align-items:center;justify-content:space-between;margin-top:6px">
-          <button type="button" class="btn" style="font-size:11px;padding:4px 10px" onclick="agregarFormaPagoGasto()">+ Pagué esto con más de una forma</button>
+          <button type="button" id="g-pago-split-btn" class="btn" style="font-size:11px;padding:4px 10px" onclick="agregarFormaPagoGasto()">+ Pagué esto con más de una forma</button>
           <div id="g-pago-split-info" style="font-size:11px;color:var(--text3)"></div>
+        </div>
+        <div id="g-pago-split-panel" class="split-panel" style="display:none">
+          <div class="split-acc">
+            <button type="button" class="split-chip" onclick="agregarFormaPagoGasto()">＋ Agregar otra forma</button>
+            <button type="button" class="split-chip" id="g-split-completar" style="display:none" onclick="completarSplitGasto()"></button>
+          </div>
+          <div id="g-split-estado" class="split-estado"></div>
         </div>
       </div>
       <div class="form-group" id="g-deuda-venc-wrap" style="display:none">
@@ -2140,28 +2163,28 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="js/01-catalogo.js?v=177"></script>
-<script src="js/02-datos-y-arranque.js?v=177"></script>
-<script src="js/03-listas-de-precios.js?v=177"></script>
-<script src="js/04-sincronizacion-nube.js?v=177"></script>
-<script src="js/05-operaciones-seguras-nube.js?v=177"></script>
-<script src="js/06-navegacion-e-inicio.js?v=177"></script>
-<script src="js/07-ventas.js?v=177"></script>
-<script src="js/08-envios.js?v=177"></script>
-<script src="js/09-productos-stock.js?v=177"></script>
-<script src="js/10-clientes-y-cuenta-corriente.js?v=177"></script>
-<script src="js/11-presupuestos-remitos-facturas.js?v=177"></script>
-<script src="js/12-actualizar-precios-excel.js?v=177"></script>
-<script src="js/13-usuarios-y-billetes.js?v=177"></script>
-<script src="js/14-gastos-y-compras.js?v=177"></script>
-<script src="js/15-cuentas-y-formas-de-pago.js?v=177"></script>
-<script src="js/16-finanzas.js?v=177"></script>
-<script src="js/17-caja.js?v=177"></script>
-<script src="js/18-encargos.js?v=177"></script>
-<script src="js/19-configuracion.js?v=177"></script>
-<script src="js/20-sincronizar-y-versiones.js?v=177"></script>
-<script src="js/21-revisar-cuentas.js?v=177"></script>
-<script src="js/22-tablero-semanal.js?v=177"></script>
-<script src="js/23-pendientes.js?v=177"></script>
+<script src="js/01-catalogo.js?v=178"></script>
+<script src="js/02-datos-y-arranque.js?v=178"></script>
+<script src="js/03-listas-de-precios.js?v=178"></script>
+<script src="js/04-sincronizacion-nube.js?v=178"></script>
+<script src="js/05-operaciones-seguras-nube.js?v=178"></script>
+<script src="js/06-navegacion-e-inicio.js?v=178"></script>
+<script src="js/07-ventas.js?v=178"></script>
+<script src="js/08-envios.js?v=178"></script>
+<script src="js/09-productos-stock.js?v=178"></script>
+<script src="js/10-clientes-y-cuenta-corriente.js?v=178"></script>
+<script src="js/11-presupuestos-remitos-facturas.js?v=178"></script>
+<script src="js/12-actualizar-precios-excel.js?v=178"></script>
+<script src="js/13-usuarios-y-billetes.js?v=178"></script>
+<script src="js/14-gastos-y-compras.js?v=178"></script>
+<script src="js/15-cuentas-y-formas-de-pago.js?v=178"></script>
+<script src="js/16-finanzas.js?v=178"></script>
+<script src="js/17-caja.js?v=178"></script>
+<script src="js/18-encargos.js?v=178"></script>
+<script src="js/19-configuracion.js?v=178"></script>
+<script src="js/20-sincronizar-y-versiones.js?v=178"></script>
+<script src="js/21-revisar-cuentas.js?v=178"></script>
+<script src="js/22-tablero-semanal.js?v=178"></script>
+<script src="js/23-pendientes.js?v=178"></script>
 </body>
 </html>

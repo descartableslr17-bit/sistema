@@ -1125,13 +1125,24 @@ function actualizarVisibilidadRecargoCreditoVenta(){
   if(typeof recalcTotal==='function') recalcTotal();
 }
 
+// v178: "Pagó con más de una forma" rediseñado. Cada forma tiene su propio monto (también la
+// primera, en v-pago-principal-monto) y abajo se ve cuánto falta asignar. Solo cambia la pantalla:
+// al guardar se sigue usando leerFormasPagoVenta(), que asigna a la primera forma "el resto"; como
+// no se deja confirmar hasta que las formas sumen justo el total, ese resto es lo que se escribió.
+let _vSplitPrincipalAuto=false;   // al restaurar una venta/borrador: completar el monto de la 1ª forma solo
+let _vObjetivoSplit=null;         // "total a cobrar hoy" que calcula el resumen de cobro
 function agregarFormaPagoVenta(monto, tipoPreset, cuentaPreset){
   vPagoSplitCount++;
   const cont = document.getElementById('v-pago-split-extra');
+  const restaurando = monto!==undefined && monto!==null && monto!=='';
+  if(restaurando && !cont.querySelector('.v-pago-split-row')) _vSplitPrincipalAuto=true;
   const row = document.createElement('div');
   row.className = 'v-pago-split-row';
   row.style.cssText = 'display:flex;gap:6px;margin-top:6px;align-items:center';
-  const tipoInicial = tipoPreset || 'efectivo';
+  // La forma nueva arranca en Transferencia si la principal es Efectivo (la combinación más común)
+  const principal = (document.getElementById('v-pago-tipo')||{}).value;
+  const hayTransf = (db.formasPago||[]).some(f=>f.id==='transferencia' && f.activa);
+  const tipoInicial = tipoPreset || (principal==='efectivo' && hayTransf ? 'transferencia' : 'efectivo');
   // Si no viene un cuentaPreset explícito (fila nueva, no una que se está restaurando desde un pago ya guardado), se resuelve la cuenta predeterminada con… (historial no publicado: 07-ventas.md)
   const campoVisible = ventaCanal==='envios' ? 'ventaEnvios' : 'ventaLocal';
   const cuentaInicial = cuentaPreset || cuentaDefaultParaFormaPago(tipoInicial, campoVisible);
@@ -1142,13 +1153,19 @@ function agregarFormaPagoVenta(monto, tipoPreset, cuentaPreset){
   // combinado ni sobre las demás formas de pago.
   const esCreditoInicial = tipoInicial==='tarjeta_credito';
   row.innerHTML = `
-    <select style="flex:1.1;height:34px" class="v-pago-split-tipo" onchange="onCambioTipoSplitVenta(this)">${opcionesFormaPagoVentaHTML(tipoInicial)}</select>
-    <select style="flex:1.3;height:34px" class="v-pago-split-cuenta">${opcionesCuentaVentaHTML(tipoInicial, cuentaInicial)}</select>
-    <input type="number" min="0" placeholder="Monto" class="v-pago-split-monto" style="flex:1;height:34px" value="${monto||''}" oninput="actualizarInfoSplitVenta()">
-    <input type="number" min="0" max="100" step="0.01" placeholder="% recargo" class="v-pago-split-recargo-pct" style="flex:0.7;height:34px;display:${esCreditoInicial?'block':'none'}" value="${esCreditoInicial?porcentajeRecargoCreditoDefault():''}" oninput="actualizarInfoSplitVenta()" title="% de recargo por tarjeta de crédito, solo sobre el monto de esta fila">
-    <button type="button" class="btn btn-danger" style="padding:4px 9px;font-size:11px" onclick="this.closest('.v-pago-split-row').remove();actualizarInfoSplitVenta()">✕</button>`;
+    <span class="split-n v-split-n"></span>
+    <select style="flex:1.1;height:34px;min-width:0" class="v-pago-split-tipo" onchange="onCambioTipoSplitVenta(this)">${opcionesFormaPagoVentaHTML(tipoInicial)}</select>
+    <select style="flex:1.3;height:34px;min-width:0" class="v-pago-split-cuenta">${opcionesCuentaVentaHTML(tipoInicial, cuentaInicial)}</select>
+    <input type="number" min="0" placeholder="Monto" class="v-pago-split-monto" style="flex:1;height:34px;min-width:0;font-weight:600" value="${restaurando?monto:''}" oninput="actualizarInfoSplitVenta()">
+    <input type="number" min="0" max="100" step="0.01" placeholder="% recargo" class="v-pago-split-recargo-pct" style="flex:0.7;height:34px;min-width:0;display:${esCreditoInicial?'block':'none'}" value="${esCreditoInicial?porcentajeRecargoCreditoDefault():''}" oninput="actualizarInfoSplitVenta()" title="% de recargo por tarjeta de crédito, solo sobre el monto de esta fila">
+    <button type="button" class="btn btn-danger" style="padding:4px 9px;font-size:11px" onclick="this.closest('.v-pago-split-row').remove();actualizarInfoSplitVenta()" title="Quitar esta forma">✕</button>`;
   cont.appendChild(row);
   actualizarInfoSplitVenta();
+  if(!restaurando){
+    // cursor en el primer monto vacío: primero el de la forma 1, si no, el de la fila nueva
+    const pm=document.getElementById('v-pago-principal-monto');
+    if(pm && pm.value==='') pm.focus(); else { const m=row.querySelector('.v-pago-split-monto'); if(m) m.focus(); }
+  }
 }
 function onCambioTipoSplitVenta(sel){
   const row=sel.closest('.v-pago-split-row');
@@ -1168,47 +1185,137 @@ function onCambioTipoSplitVenta(sel){
   }
   actualizarInfoSplitVenta();
 }
+function _vSplitTotalObjetivo(){
+  if(typeof _vObjetivoSplit==='number' && !isNaN(_vObjetivoSplit)) return _vObjetivoSplit;
+  const totalEl = document.getElementById('v-total');
+  return totalEl ? (+(totalEl.textContent.replace(/[^\d,-]/g,'').replace(',','.'))||0) : 0;
+}
+function _vSplitNombreForma(sel){
+  if(!sel || sel.selectedIndex<0 || !sel.options[sel.selectedIndex]) return '';
+  return sel.options[sel.selectedIndex].textContent.trim();
+}
+// Estado del pago combinado: {activo, total, asignado, falta}
+function estadoSplitVenta(){
+  const extraRows = [...document.querySelectorAll('#v-pago-split-extra > .v-pago-split-row')];
+  const total = Math.round(_vSplitTotalObjetivo()*100)/100;
+  if(!extraRows.length) return {activo:false, total, asignado:total, falta:0};
+  const pm = document.getElementById('v-pago-principal-monto');
+  const principal = pm ? (+pm.value||0) : 0;
+  const sumExtra = extraRows.reduce((a,row)=>a+(+row.querySelector('.v-pago-split-monto').value||0),0);
+  const asignado = Math.round((principal+sumExtra)*100)/100;
+  return {activo:true, total, asignado, falta:Math.round((total-asignado)*100)/100, principal, extraRows};
+}
 function actualizarInfoSplitVenta(){
   const info = document.getElementById('v-pago-split-info');
   if(!info) return;
-  const totalEl = document.getElementById('v-total');
-  const total = totalEl ? (+(totalEl.textContent.replace(/[^\d,-]/g,'').replace(',','.'))||0) : 0;
+  info.textContent='';
   const extraRows = [...document.querySelectorAll('#v-pago-split-extra > .v-pago-split-row')];
+  const activo = extraRows.length>0;
+  const wrapPM=document.getElementById('v-pago-principal-monto-wrap');
+  const panel=document.getElementById('v-pago-split-panel');
+  const btn=document.getElementById('v-pago-split-btn');
+  if(wrapPM) wrapPM.style.display = activo ? 'block' : 'none';
+  if(panel) panel.style.display = activo ? 'block' : 'none';
+  if(btn) btn.style.display = activo ? 'none' : '';
   // Fase 1 (v013): Monto recibido queda fuera de alcance en cuanto
   // hay algún pago combinado — se oculta apenas se agrega la primera
-  // fila extra, y se restaura si se quitan todas.
+  // fila extra, y se restaura si se quitan todas. (v178: con pago
+  // combinado, el "efectivo que te dio" va en el panel de abajo.)
   const wrapMR=document.getElementById('v-monto-recibido-wrap');
   if(wrapMR){
     const tipoSelPrincipalMR=document.getElementById('v-pago-tipo');
-    if(extraRows.length>0){
+    if(activo){
       wrapMR.style.display='none';
     } else if(tipoSelPrincipalMR && tipoSelPrincipalMR.value==='efectivo'){
       wrapMR.style.display='block';
     }
   }
-  const sumExtra = extraRows.reduce((a,row)=>a+(+row.querySelector('.v-pago-split-monto').value||0),0);
-  const resto = Math.round((total - sumExtra)*100)/100;
-  if(extraRows.length===0){ info.textContent=''; return; }
-  const tipoSelPrincipal=document.getElementById('v-pago-tipo');
-  const medioPrincipal = tipoSelPrincipal && tipoSelPrincipal.selectedIndex>=0 && tipoSelPrincipal.value
-    ? (tipoSelPrincipal.options[tipoSelPrincipal.selectedIndex]?tipoSelPrincipal.options[tipoSelPrincipal.selectedIndex].textContent:tipoSelPrincipal.value)
-    : '(elegí forma de pago principal)';
-  if(resto<0){
-    info.style.color = 'var(--red-text)';
-    info.textContent = `⚠ Te pasaste por ${fmt(Math.abs(resto))} del total`;
-  } else {
-    info.style.color = 'var(--text3)';
-    info.textContent = `${medioPrincipal}: ${fmt(resto)} (resto) + ${extraRows.length} forma${extraRows.length>1?'s':''} más = ${fmt(total)}`;
+  if(!activo){ const pm=document.getElementById('v-pago-principal-monto'); if(pm) pm.value=''; _vSplitPrincipalAuto=false; return; }
+  extraRows.forEach((row,i)=>{ const n=row.querySelector('.v-split-n'); if(n) n.textContent=i+2; });
+  const pm=document.getElementById('v-pago-principal-monto');
+  // Venta o borrador restaurado: la 1ª forma se completa sola con lo que corresponde
+  if(_vSplitPrincipalAuto && pm && pm.value===''){
+    const tot=_vSplitTotalObjetivo();
+    if(tot>0){
+      const sumExtra=extraRows.reduce((a,row)=>a+(+row.querySelector('.v-pago-split-monto').value||0),0);
+      pm.value=Math.max(0, Math.round((tot-sumExtra)*100)/100);
+      _vSplitPrincipalAuto=false;
+    }
   }
+  const st=estadoSplitVenta();
+  const est=document.getElementById('v-split-estado');
+  const comp=document.getElementById('v-split-completar');
+  // Formas y montos, para el texto "Completo: $10.000 Efectivo + $8.500 Transferencia"
+  const partes=[];
+  const nombrePral=_vSplitNombreForma(document.getElementById('v-pago-tipo'));
+  if(st.principal>0) partes.push(fmt(st.principal)+' '+nombrePral);
+  extraRows.forEach(row=>{ const m=+row.querySelector('.v-pago-split-monto').value||0; if(m>0) partes.push(fmt(m)+' '+_vSplitNombreForma(row.querySelector('.v-pago-split-tipo'))); });
+  if(est){
+    if(Math.abs(st.falta)<0.005){
+      est.className='split-estado ok'; est.innerHTML=`<span>✓ Completo: ${escHtml(partes.join(' + '))}</span><span>${fmt(st.total)}</span>`;
+    } else if(st.falta>0){
+      est.className='split-estado falta'; est.innerHTML=`<span>⚠ Falta asignar</span><span>${fmt(st.falta)}</span>`;
+    } else {
+      est.className='split-estado pasa'; est.innerHTML=`<span>⚠ Te pasaste del total (${fmt(st.total)})</span><span>${fmt(-st.falta)}</span>`;
+    }
+  }
+  if(comp){
+    // "Poner lo que falta" va en el primer monto vacío; si no hay ninguno vacío, en la última forma
+    let destino=null;
+    if(pm && pm.value==='') destino='forma 1';
+    else { const vacias=extraRows.filter(r=>r.querySelector('.v-pago-split-monto').value===''); destino='forma '+((vacias.length? extraRows.indexOf(vacias[0]) : extraRows.length-1)+2); }
+    if(st.falta>0.005){ comp.style.display=''; comp.textContent='↳ Poner lo que falta ('+fmt(st.falta)+') en la '+destino; }
+    else comp.style.display='none';
+  }
+  // Efectivo que te dio el cliente → vuelto (solo informativo, no se guarda)
+  const efvo=(document.getElementById('v-pago-tipo').value==='efectivo' ? st.principal : 0)
+    + extraRows.reduce((a,row)=>a+(row.querySelector('.v-pago-split-tipo').value==='efectivo' ? (+row.querySelector('.v-pago-split-monto').value||0) : 0),0);
+  const hayEfvo=document.getElementById('v-pago-tipo').value==='efectivo' || extraRows.some(r=>r.querySelector('.v-pago-split-tipo').value==='efectivo');
+  const rw=document.getElementById('v-split-recibido-wrap'), vu=document.getElementById('v-split-vuelto'), rc=document.getElementById('v-split-recibido');
+  if(rw) rw.style.display = hayEfvo ? 'flex' : 'none';
+  if(vu && rc){
+    const rec=+rc.value||0;
+    if(!rec || !efvo) vu.textContent='';
+    else if(rec>=efvo) vu.innerHTML='→ vuelto <b>'+fmt(Math.round((rec-efvo)*100)/100)+'</b>';
+    else vu.innerHTML='<span style="color:var(--red-text)">→ faltan '+fmt(Math.round((efvo-rec)*100)/100)+' de efectivo</span>';
+  }
+  const btnConf=document.getElementById('btn-confirmar-venta');
+  if(btnConf) btnConf.classList.toggle('split-incompleto', Math.abs(st.falta)>=0.005);
+}
+function completarSplitVenta(){
+  const st=estadoSplitVenta(); if(!st.activo || st.falta<=0.005) return;
+  const pm=document.getElementById('v-pago-principal-monto');
+  let inp=null;
+  if(pm && pm.value==='') inp=pm;
+  else { const vac=st.extraRows.find(r=>r.querySelector('.v-pago-split-monto').value===''); inp=(vac||st.extraRows[st.extraRows.length-1]).querySelector('.v-pago-split-monto'); }
+  inp.value=Math.round(((+inp.value||0)+st.falta)*100)/100;
+  if(inp===pm) _vSplitPrincipalAuto=false;
+  recalcTotal(); // refresca el resumen de cobro y el estado del pago combinado
+}
+// Al confirmar: con pago combinado, las formas tienen que sumar justo el total.
+function validarSplitVenta(){
+  const estadoSel=document.getElementById('v-estado-pago');
+  if(estadoSel && estadoSel.value!=='cobrada') return true;
+  const st=estadoSplitVenta();
+  if(!st.activo || Math.abs(st.falta)<0.005) return true;
+  if(st.falta>0) alert('Pagó con más de una forma, pero falta asignar '+fmt(st.falta)+'.\n\nCompletá los montos (o tocá "Poner lo que falta") hasta llegar a '+fmt(st.total)+'.');
+  else alert('Las formas de pago suman '+fmt(st.asignado)+', '+fmt(-st.falta)+' más que el total ('+fmt(st.total)+'). Corregí los montos.');
+  return false;
 }
 function limpiarSplitVenta(){
   vPagoSplitCount = 0;
+  _vSplitPrincipalAuto = false;
+  _vObjetivoSplit = null;
   const cont = document.getElementById('v-pago-split-extra');
   if(cont) cont.innerHTML='';
   const info = document.getElementById('v-pago-split-info');
   if(info) info.textContent='';
+  ['v-pago-principal-monto','v-split-recibido'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
+  const wrapPM=document.getElementById('v-pago-principal-monto-wrap'); if(wrapPM) wrapPM.style.display='none';
+  const panel=document.getElementById('v-pago-split-panel'); if(panel) panel.style.display='none';
+  const btn=document.getElementById('v-pago-split-btn'); if(btn) btn.style.display='';
+  const btnConf=document.getElementById('btn-confirmar-venta'); if(btnConf) btnConf.classList.remove('split-incompleto');
 }
-
 // Convierte una fila de UI (tipo + cuenta/proveedor + monto) a un objeto
 // de trabajo intermedio, previo a calcular comisión y armar el pago final.
 // ETAPA 1 (PRUEBA) — porcentajeRecargo: solo relevante cuando
@@ -1420,6 +1527,7 @@ function actualizarResumenCobroVenta(totalVenta){
   // pago que usará leerFormasPagoVenta(), pero sólo para mostrar (sin
   // alert ni validación) — igual cálculo que construirPagosDesdeSeleccionVenta.
   const totalAPagarHoy = Math.round((aplicadoVenta+montoDeuda+saldoAFavorPreview)*100)/100;
+  _vObjetivoSplit = totalAPagarHoy; // v178: el pago combinado tiene que sumar esto
   let filasVisual=[];
   const tipoElPral=document.getElementById('v-pago-tipo');
   if(tipoElPral){
@@ -1480,6 +1588,7 @@ function actualizarResumenCobroVenta(totalVenta){
     else if(diferencia>0) elSaldos.textContent=`Falta cobrar ${fmt(diferencia)}`;
     else elSaldos.textContent=`Vuelto / excedente: ${fmt(Math.abs(diferencia))}`;
   }
+  if(typeof actualizarInfoSplitVenta==='function') actualizarInfoSplitVenta(); // v178
 }
 // ══════════════════════════════════════════════════════════════════
 // ETAPA 1 (v007) — Sincronización Ventas ↔ Cuenta Corriente.
@@ -1710,6 +1819,7 @@ async function aplicarEdicionVenta(v, items, total, cid, nuevoEstado, resolucion
 }
 
 async function guardarVenta(){
+  if(typeof validarSplitVenta==='function' && !validarSplitVenta()) return; // v178
   // Si es edición, actualizar venta existente
   if(ventaEditId){
     // Editar una venta que generó o usó saldo a favor todavía no está soportado (el saldo quedaría desfasado): se frena antes de tocar nada… (historial no publicado: 07-ventas.md)

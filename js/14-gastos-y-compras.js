@@ -883,6 +883,13 @@ async function guardarGasto(){
   const tipoPago = document.getElementById('g-pago-tipo').value; // 'efectivo'|'transferencia'|'tarjeta_debito'|'en_deuda'
   let filasPago = null;
   if(tipoPago!=='en_deuda'){
+    // v178: con más de una forma de pago, tienen que sumar justo el monto del gasto
+    const _stG=estadoSplitGasto();
+    if(_stG.activo && Math.abs(_stG.falta)>=0.005){
+      if(_stG.falta>0) alert('Pagaste con más de una forma, pero falta asignar '+fmt(_stG.falta)+'.\n\nCompletá los montos (o tocá "Poner lo que falta") hasta llegar a '+fmt(_stG.total)+'.');
+      else alert('Las formas de pago suman '+fmt(_stG.asignado)+', '+fmt(-_stG.falta)+' más que el gasto ('+fmt(_stG.total)+'). Corregí los montos.');
+      return;
+    }
     filasPago = leerFormasPagoGasto(monto, canal);
     if(filasPago===false) return; // error de validación, ya se avisó
   }
@@ -963,26 +970,38 @@ function opcionesCuentaGastoHTML(formaPagoId, valorSeleccionado){
   if(!cuentas.length) return '<option value="">Sin cuentas configuradas</option>';
   return '<option value="">— Seleccionar —</option>'+cuentas.map(c=>`<option value="${c.id}" ${c.id===valorSeleccionado?'selected':''}>${c.nombre}${c.favorita?' ⭐':''}</option>`).join('');
 }
+// v178: "Pagué con más de una forma" rediseñado, igual que en Ventas: cada forma con su monto
+// (también la primera, en g-pago-principal-monto), aviso de cuánto falta y no se guarda hasta que
+// sume justo el total. Al guardar se sigue usando leerFormasPagoGasto() (la 1ª forma = el resto).
+let _gSplitPrincipalAuto=false;
 function agregarFormaPagoGasto(monto, tipoPreset, cuentaPreset){
   gPagoSplitCount++;
   const cont = document.getElementById('g-pago-split-extra');
+  const restaurando = monto!==undefined && monto!==null && monto!=='';
+  if(restaurando && !cont.querySelector('.g-pago-split-row')) _gSplitPrincipalAuto=true;
   const row = document.createElement('div');
   row.className = 'g-pago-split-row';
   row.style.cssText = 'display:flex;gap:6px;margin-top:6px;align-items:center';
-  const tipoInicial = tipoPreset || 'efectivo';
+  const principal=(document.getElementById('g-pago-tipo')||{}).value;
+  const tipoInicial = tipoPreset || (principal==='efectivo' ? 'transferencia' : 'efectivo');
   const cuentaInicial = cuentaPreset || cuentaDefaultParaFormaPago(tipoInicial,'gastos');
   row.innerHTML = `
-    <select style="flex:1.1;height:34px" class="g-pago-split-tipo" onchange="onCambioTipoSplitGasto(this)">
+    <span class="split-n g-split-n"></span>
+    <select style="flex:1.1;height:34px;min-width:0" class="g-pago-split-tipo" onchange="onCambioTipoSplitGasto(this)">
       <option value="efectivo">Efectivo</option>
       <option value="transferencia">Transferencia</option>
       <option value="tarjeta_debito">Tarjeta</option>
     </select>
-    <select style="flex:1.3;height:34px" class="g-pago-split-cuenta">${opcionesCuentaGastoHTML(tipoInicial, cuentaInicial)}</select>
-    <input type="number" min="0" placeholder="Monto" class="g-pago-split-monto" style="flex:1;height:34px" value="${monto||''}" oninput="actualizarInfoSplitGasto()">
-    <button type="button" class="btn btn-danger" style="padding:4px 9px;font-size:11px" onclick="this.closest('.g-pago-split-row').remove();actualizarInfoSplitGasto()">✕</button>`;
+    <select style="flex:1.3;height:34px;min-width:0" class="g-pago-split-cuenta">${opcionesCuentaGastoHTML(tipoInicial, cuentaInicial)}</select>
+    <input type="number" min="0" placeholder="Monto" class="g-pago-split-monto" style="flex:1;height:34px;min-width:0;font-weight:600" value="${restaurando?monto:''}" oninput="actualizarInfoSplitGasto()">
+    <button type="button" class="btn btn-danger" style="padding:4px 9px;font-size:11px" onclick="this.closest('.g-pago-split-row').remove();actualizarInfoSplitGasto()" title="Quitar esta forma">✕</button>`;
   row.querySelector('.g-pago-split-tipo').value = tipoInicial;
   cont.appendChild(row);
   actualizarInfoSplitGasto();
+  if(!restaurando){
+    const pm=document.getElementById('g-pago-principal-monto');
+    if(pm && pm.value==='') pm.focus(); else { const m=row.querySelector('.g-pago-split-monto'); if(m) m.focus(); }
+  }
 }
 function onCambioTipoSplitGasto(sel){
   const row=sel.closest('.g-pago-split-row');
@@ -990,32 +1009,81 @@ function onCambioTipoSplitGasto(sel){
   cuentaSel.innerHTML=opcionesCuentaGastoHTML(sel.value, cuentaDefaultParaFormaPago(sel.value,'gastos'));
   actualizarInfoSplitGasto();
 }
+function estadoSplitGasto(){
+  const total = Math.round((+document.getElementById('g-monto').value||0)*100)/100;
+  const extraRows = [...document.querySelectorAll('#g-pago-split-extra > .g-pago-split-row')];
+  if(!extraRows.length) return {activo:false, total, asignado:total, falta:0};
+  const pm=document.getElementById('g-pago-principal-monto');
+  const principal = pm ? (+pm.value||0) : 0;
+  const sumExtra = extraRows.reduce((a,row)=>a+(+row.querySelector('.g-pago-split-monto').value||0),0);
+  const asignado = Math.round((principal+sumExtra)*100)/100;
+  return {activo:true, total, asignado, falta:Math.round((total-asignado)*100)/100, principal, extraRows};
+}
+function _gSplitNombre(sel){ return sel && sel.selectedIndex>=0 && sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].textContent.trim() : ''; }
 function actualizarInfoSplitGasto(){
   const info = document.getElementById('g-pago-split-info');
   if(!info) return;
-  const total = +document.getElementById('g-monto').value||0;
+  info.textContent='';
   const extraRows = [...document.querySelectorAll('#g-pago-split-extra > .g-pago-split-row')];
-  const sumExtra = extraRows.reduce((a,row)=>a+(+row.querySelector('.g-pago-split-monto').value||0),0);
-  const resto = Math.round((total - sumExtra)*100)/100;
-  if(extraRows.length===0){ info.textContent=''; return; }
-  const tipoSelPrincipal=document.getElementById('g-pago-tipo');
-  const medioPrincipal = tipoSelPrincipal && tipoSelPrincipal.selectedIndex>=0
-    ? (tipoSelPrincipal.options[tipoSelPrincipal.selectedIndex]?tipoSelPrincipal.options[tipoSelPrincipal.selectedIndex].textContent:tipoSelPrincipal.value)
-    : '(elegí forma de pago principal)';
-  if(resto<0){
-    info.style.color = 'var(--red-text)';
-    info.textContent = `⚠ Te pasaste por ${fmt(Math.abs(resto))} del total`;
-  } else {
-    info.style.color = 'var(--text3)';
-    info.textContent = `${medioPrincipal}: ${fmt(resto)} (resto) + ${extraRows.length} forma${extraRows.length>1?'s':''} más = ${fmt(total)}`;
+  const activo = extraRows.length>0;
+  const wrapPM=document.getElementById('g-pago-principal-monto-wrap');
+  const panel=document.getElementById('g-pago-split-panel');
+  const btn=document.getElementById('g-pago-split-btn');
+  if(wrapPM) wrapPM.style.display = activo ? 'block' : 'none';
+  if(panel) panel.style.display = activo ? 'block' : 'none';
+  if(btn) btn.style.display = activo ? 'none' : '';
+  const pm=document.getElementById('g-pago-principal-monto');
+  if(!activo){ if(pm) pm.value=''; _gSplitPrincipalAuto=false; return; }
+  extraRows.forEach((row,i)=>{ const n=row.querySelector('.g-split-n'); if(n) n.textContent=i+2; });
+  if(_gSplitPrincipalAuto && pm && pm.value===''){
+    const tot=+document.getElementById('g-monto').value||0;
+    if(tot>0){
+      const sumExtra=extraRows.reduce((a,row)=>a+(+row.querySelector('.g-pago-split-monto').value||0),0);
+      pm.value=Math.max(0, Math.round((tot-sumExtra)*100)/100);
+      _gSplitPrincipalAuto=false;
+    }
   }
+  const st=estadoSplitGasto();
+  const partes=[];
+  if(st.principal>0) partes.push(fmt(st.principal)+' '+_gSplitNombre(document.getElementById('g-pago-tipo')));
+  extraRows.forEach(row=>{ const m=+row.querySelector('.g-pago-split-monto').value||0; if(m>0) partes.push(fmt(m)+' '+_gSplitNombre(row.querySelector('.g-pago-split-tipo'))); });
+  const est=document.getElementById('g-split-estado');
+  if(est){
+    if(!st.total){ est.className='split-estado falta'; est.innerHTML='<span>Primero poné el monto total del gasto</span><span></span>'; }
+    else if(Math.abs(st.falta)<0.005){ est.className='split-estado ok'; est.innerHTML=`<span>✓ Completo: ${escHtml(partes.join(' + '))}</span><span>${fmt(st.total)}</span>`; }
+    else if(st.falta>0){ est.className='split-estado falta'; est.innerHTML=`<span>⚠ Falta asignar</span><span>${fmt(st.falta)}</span>`; }
+    else { est.className='split-estado pasa'; est.innerHTML=`<span>⚠ Te pasaste del total (${fmt(st.total)})</span><span>${fmt(-st.falta)}</span>`; }
+  }
+  const comp=document.getElementById('g-split-completar');
+  if(comp){
+    let destino;
+    if(pm && pm.value==='') destino='forma 1';
+    else { const vac=extraRows.filter(r=>r.querySelector('.g-pago-split-monto').value===''); destino='forma '+((vac.length? extraRows.indexOf(vac[0]) : extraRows.length-1)+2); }
+    if(st.total && st.falta>0.005){ comp.style.display=''; comp.textContent='↳ Poner lo que falta ('+fmt(st.falta)+') en la '+destino; }
+    else comp.style.display='none';
+  }
+}
+function completarSplitGasto(){
+  const st=estadoSplitGasto(); if(!st.activo || st.falta<=0.005) return;
+  const pm=document.getElementById('g-pago-principal-monto');
+  let inp;
+  if(pm && pm.value==='') inp=pm;
+  else { const vac=st.extraRows.find(r=>r.querySelector('.g-pago-split-monto').value===''); inp=(vac||st.extraRows[st.extraRows.length-1]).querySelector('.g-pago-split-monto'); }
+  inp.value=Math.round(((+inp.value||0)+st.falta)*100)/100;
+  if(inp===pm) _gSplitPrincipalAuto=false;
+  actualizarInfoSplitGasto();
 }
 function limpiarSplitGasto(){
   gPagoSplitCount = 0;
+  _gSplitPrincipalAuto = false;
   const cont = document.getElementById('g-pago-split-extra');
   if(cont) cont.innerHTML='';
   const info = document.getElementById('g-pago-split-info');
   if(info) info.textContent='';
+  const pm=document.getElementById('g-pago-principal-monto'); if(pm) pm.value='';
+  const wrapPM=document.getElementById('g-pago-principal-monto-wrap'); if(wrapPM) wrapPM.style.display='none';
+  const panel=document.getElementById('g-pago-split-panel'); if(panel) panel.style.display='none';
+  const btn=document.getElementById('g-pago-split-btn'); if(btn) btn.style.display='';
 }
 // Convierte una fila de UI (tipo + cuenta) a {formaPagoId,cuentaId,monto}.
 function filaSeleccionAPagoGasto(formaPagoId, cuentaId, monto){

@@ -6,14 +6,14 @@ const PERFILES = {
   local: {
     nombre: 'Local',
     icon: '🏪',
-    nav: ['inicio','envios','stock','cajalocal','clientes','presupuestos','encargos','config'],
+    nav: ['inicio','envios','stock','cajalocal','clientes','presupuestos','encargos','pendientes','config'],
     pass: null
   },
   admin: {
     nombre: 'Administrativo',
     icon: '🔐',
     // Administrativo = espacio principal: incluye todas las secciones del Local (inicio, envios, stock, cajalocal, clientes, presupuestos, encargos) + las p… (historial no publicado: 13-usuarios-y-billetes.md)
-    nav: ['inicio','ventas','cajalocal','envios','stock','clientes','presupuestos','encargos','gastos','finanzas','facturas','config'],
+    nav: ['inicio','ventas','cajalocal','envios','stock','clientes','presupuestos','encargos','pendientes','gastos','finanzas','facturas','config'],
     pass: null
   }
 };

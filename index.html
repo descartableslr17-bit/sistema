@@ -97,7 +97,7 @@
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
     <h1>LR Descartables</h1>
   </div>
-  <span class="tag">v174</span>
+  <span class="tag">v175</span>
   <span class="fecha" id="fecha-top"></span>
   <span id="sync-estado" title="Conectando con la nube" style="background:rgba(255,255,255,.1);color:#fff;border-radius:20px;padding:5px 12px;font-size:12px;white-space:nowrap">… Conectando</span>
   <button id="btn-sincronizar" onclick="sincronizarAhora()" style="background:rgba(255,255,255,.1);border:none;color:#fff;border-radius:20px;padding:5px 12px;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:6px" title="Trae los últimos cambios guardados desde la otra computadora">
@@ -121,6 +121,7 @@
   <button onclick="nav('clientes')"><span class="nav-icon">👥</span> Clientes</button>
   <button onclick="nav('presupuestos')"><span class="nav-icon">📝</span> Presupuestos</button>
   <button onclick="nav('encargos')" id="nav-btn-encargos"><span class="nav-icon">📌</span> Encargos <span id="badge-encargos" style="display:none;background:#e24b4a;color:#fff;border-radius:20px;font-size:10px;font-weight:700;padding:1px 7px;margin-left:4px;vertical-align:middle"></span></button>
+  <button onclick="nav('pendientes')" id="nav-btn-pendientes"><span class="nav-icon">✅</span> Pendientes <span id="badge-pendientes" style="display:none;background:#e24b4a;color:#fff;border-radius:20px;font-size:10px;font-weight:700;padding:1px 7px;margin-left:4px;vertical-align:middle"></span></button>
   <button onclick="nav('gastos')"><span class="nav-icon">💸</span> Gastos</button>
   <button onclick="nav('finanzas')" id="nav-btn-finanzas"><span class="nav-icon">💰</span> Finanzas</button>
   <button onclick="nav('config')"><span class="nav-icon">⚙️</span> Config</button>
@@ -152,7 +153,11 @@
         <h3>📌 Encargos</h3>
         <div id="il-encargos"></div>
       </div>
-      <div class="card" style="grid-column:span 2">
+      <div class="card">
+        <h3>✅ Pendientes</h3>
+        <div id="il-pendientes"></div>
+      </div>
+      <div class="card">
         <h3>📦 Stock crítico</h3>
         <div id="il-stock"></div>
       </div>
@@ -529,6 +534,16 @@
     <table><thead><tr><th>#</th><th>Cliente</th><th>Producto</th><th>Cant.</th><th>Monto</th><th>Pago</th><th>Vendedor</th><th>Estado</th><th>Fecha límite</th><th>Avisado</th><th>Notas</th><th></th></tr></thead>
     <tbody id="tabla-encargos"></tbody></table>
   </div>
+</div>
+
+
+<!-- PENDIENTES (v175) -->
+<div id="s-pendientes" class="section">
+  <div class="page-header">
+    <h2>✅ Pendientes del local</h2>
+    <div style="font-size:12px;color:var(--text2)">Escribí y apretá <b>Enter</b>. Tocá el cuadradito cuando esté hecho: se tacha y <b>al otro día se borra solo</b>.</div>
+  </div>
+  <div id="pend-grid" class="pend-grid"></div>
 </div>
 
 
@@ -2147,5 +2162,6 @@
 <script src="js/20-sincronizar-y-versiones.js"></script>
 <script src="js/21-revisar-cuentas.js"></script>
 <script src="js/22-tablero-semanal.js"></script>
+<script src="js/23-pendientes.js"></script>
 </body>
 </html>

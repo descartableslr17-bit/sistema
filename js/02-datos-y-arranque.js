@@ -34,6 +34,7 @@ function sincronizarFirebase(){
   // Aplicar nav local guardado
   if(db.config&&db.config.navLocal){
     PERFILES.local.nav=db.config.navLocal;
+    if(Array.isArray(PERFILES.local.nav) && !PERFILES.local.nav.includes('pendientes')) PERFILES.local.nav=PERFILES.local.nav.concat(['pendientes']); // v176
   }
   if(db.config&&db.config.passAdmin){
     PERFILES.admin.pass=db.config.passAdmin;

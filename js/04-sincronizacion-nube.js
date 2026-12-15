@@ -321,6 +321,7 @@ function _syncDespuesDeCambioLocal(){
     if(db.config){
       if(db.config.colorAccent) document.documentElement.style.setProperty('--accent', db.config.colorAccent);
       if(db.config.navLocal) PERFILES.local.nav=db.config.navLocal;
+      if(Array.isArray(PERFILES.local.nav) && !PERFILES.local.nav.includes('pendientes')) PERFILES.local.nav=PERFILES.local.nav.concat(['pendientes']); // v176
       PERFILES.admin.pass=db.config.passAdmin||null;
     }
   }catch(e){}

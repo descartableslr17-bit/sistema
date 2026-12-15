@@ -106,6 +106,8 @@ function abrirModalVenta(canal){
   document.getElementById('v-cliente').value='';
   document.getElementById('v-cliente-dropdown').style.display='none';
   document.getElementById('v-deuda-anterior-wrap').style.display='none';
+  // v177: en una venta nueva tampoco puede quedar el botón "Debe $… — también cobrar" de la venta anterior
+  { const _b=document.getElementById('v-reparto-deuda-toggle-btn'); if(_b) _b.style.display='none'; if(typeof toggleDeudaAnteriorVenta==='function') toggleDeudaAnteriorVenta(false); }
   toggleDeudaAnteriorVenta(false);
   document.getElementById('v-items').innerHTML='';
   // Precargar filas vacías de producto para no tener que tocar "+ Agregar producto" en cada línea (historial no publicado: 07-ventas.md)
@@ -352,6 +354,12 @@ function buscarClienteVenta(){
   var dd=document.getElementById('v-cliente-dropdown');
   var q=(input.value||'').toLowerCase().trim();
   var clientes=db.clientes.filter(function(c){return c.activo!==false;});
+  // v177: si se borra o se cambia el nombre escrito, la venta deja de estar a nombre del cliente elegido antes
+  var _hid=document.getElementById('v-cliente');
+  if(_hid && _hid.value){
+    var _sel=db.clientes.find(function(c){return c.id===+_hid.value;});
+    if(!_sel || _sel.nombre.toLowerCase().trim()!==q){ _hid.value=''; chequearDeudaAnteriorVenta(); }
+  }
   if(!q){
     // Mostrar todos si el campo está vacío y hay foco
     var todos=clientes.slice(0,10);

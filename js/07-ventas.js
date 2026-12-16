@@ -146,6 +146,8 @@ function abrirModalVenta(canal){
   const remitoInfo=document.getElementById('v-remito-info');
   if(canal==='envios'){
     dirWrap.style.display='block';
+    { const _eo=document.getElementById('v-entrega-opciones'); if(_eo) _eo.style.display='flex'; }
+    setEntregaVenta(false); // v179: arranca en "Para entregar"
     localCheck.style.display='none';
     remitoInfo.style.display='flex';
     remitoInfo.textContent='🚚 Se generará un remito automáticamente para este envío.';
@@ -175,11 +177,28 @@ function abrirModalVenta(canal){
   const modalVentaContenidoScroll=document.querySelector('#modal-venta .modal');
   if(modalVentaContenidoScroll) modalVentaContenidoScroll.scrollTop=0;
 }
+// v179: venta de envío que ya se entregó: se crea con el remito ya "entregado" (en la misma operación)
+function setEntregaVenta(ya){
+  const h=document.getElementById('v-ya-entregado'); if(!h) return;
+  h.value = ya ? '1' : '';
+  const op1=document.getElementById('v-entrega-op-pend'), op2=document.getElementById('v-entrega-op-ya');
+  if(op1) op1.className='entrega-op'+(ya?'':' on');
+  if(op2) op2.className='entrega-op'+(ya?' on2':'');
+  const campos=document.getElementById('v-envio-campos'), info=document.getElementById('v-remito-info'), ok=document.getElementById('v-entregado-info');
+  if(campos) campos.style.display = ya ? 'none' : '';
+  if(info) info.style.display = ya ? 'none' : 'flex';
+  if(ok){
+    ok.style.display = ya ? 'block' : 'none';
+    if(ya) ok.innerHTML='✅ Se genera el remito y queda <b>entregado hoy '+isoHoy().split('-').reverse().slice(0,2).join('/')+'</b>. No hace falta dirección ni fecha.';
+  }
+}
 function toggleRemitoLocal(cb){
   const dirWrap=document.getElementById('v-envio-dir-wrap');
   const remitoInfo=document.getElementById('v-remito-info');
   dirWrap.style.display=cb.checked?'block':'none';
   if(cb.checked){
+    { const _eo=document.getElementById('v-entrega-opciones'); if(_eo) _eo.style.display='none'; }
+    setEntregaVenta(false);
     remitoInfo.style.display='none'; // no mostrar el cartel de envío automático
     document.getElementById('v-envio-dir').value='';
   }
@@ -2234,10 +2253,12 @@ function construirYGuardarVenta(ctx){
   const extra = {};
   if(ctx.intentoId) extra.intentoId = ctx.intentoId;
   if(pedidoRemito){
+    const _yaEntregado = canal==='envios' && (document.getElementById('v-ya-entregado')||{}).value==='1';
     extra.remito = {
-      dir: document.getElementById('v-envio-dir').value.trim(),
-      fechaEnvio: document.getElementById('v-fecha-envio') ? document.getElementById('v-fecha-envio').value : ''
+      dir: _yaEntregado ? '' : document.getElementById('v-envio-dir').value.trim(),
+      fechaEnvio: _yaEntregado ? isoHoy() : (document.getElementById('v-fecha-envio') ? document.getElementById('v-fecha-envio').value : '')
     };
+    if(_yaEntregado) extra.remito.entregado = true; // v179
   }
   if(modo==='pendiente') extra.montoRecibidoParcial = montoRecibido;
   if(modo==='combinadoParcial') extra.montoRecibidoParcial = montoRecibidoParcialCombinado;

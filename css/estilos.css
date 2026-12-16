@@ -479,3 +479,10 @@ button:disabled{opacity:.38;cursor:not-allowed;pointer-events:none}
 .split-estado.pasa{background:var(--red-bg);color:var(--red-text)}
 .split-estado.ok{background:var(--green-bg);color:var(--green-text)}
 .btn.split-incompleto{opacity:.5}
+
+/* VENTA DE ENVÍO: ¿PARA ENTREGAR O YA ENTREGADO? (v179) */
+.entrega-opciones{display:flex;gap:8px;margin-bottom:10px}
+.entrega-op{flex:1;text-align:left;border:2px solid var(--border2);border-radius:10px;padding:9px 12px;font-size:12px;cursor:pointer;background:var(--surface);color:var(--text2);font-family:inherit}
+.entrega-op b{display:block;font-size:14px;margin-bottom:2px;color:var(--text)}
+.entrega-op.on{border-color:#534AB7;background:#eeebfe}
+.entrega-op.on2{border-color:#1D9E75;background:#e6f4e6}

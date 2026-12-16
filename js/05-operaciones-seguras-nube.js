@@ -408,6 +408,13 @@ async function crearVentaEnColeccionSegura(datosVentaSinId, items, pagosParaCuen
         clienteId: venta.clienteId, dir: extra.remito.dir||'', fechaEnvio: extra.remito.fechaEnvio||'',
         items: venta.items, total: venta.total, pago: venta.pago, obs: venta.obs||'', estado: 'emitido'
       };
+      // v179: "Ya entregado" al crear la venta de envío: venta y remito nacen entregados (mismos campos que marcarEnvioEstado)
+      if(extra.remito.entregado){
+        venta.estadoEnvio = 'entregado';
+        venta.fechaEntregado = isoHoy();
+        venta.horaEntregado = new Date().toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});
+        nuevoRemito.estado = 'entregado';
+      }
     }
 
     // Efectos de deuda anterior y saldo a favor, calculados sobre lo leído… (historial no publicado: 05-operaciones-seguras-nube.md)

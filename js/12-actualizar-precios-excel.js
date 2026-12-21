@@ -453,6 +453,7 @@ function agregarDesdeExcel(nombre){
       </div>`;
     cerrarModal('modal-actualizar-precios');
     _verComprobanteActual=null;
+    { const _be=document.getElementById('btn-editar-desde-comp'); if(_be) _be.style.display='none'; } // v180
     abrirModal('modal-comprobante-venta');
   } else {
     // No hay similares, abrir directo como nuevo

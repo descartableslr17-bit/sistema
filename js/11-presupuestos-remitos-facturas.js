@@ -936,6 +936,26 @@ function guardarEditVenta(){
   if(typeof renderPanelCaja==='function') renderPanelCaja('local');
   toast('Venta actualizada');
 }
+// v180: botón "Editar" del comprobante. Si se vino desde la ficha de un cliente, se cierra la ficha
+// para que la venta quede adelante, y al terminar se vuelve a abrir (ver cerrarModal).
+let _volverAFichaCliente=null;
+function editarVentaDesdeComprobante(){
+  const b=document.getElementById('btn-editar-desde-comp');
+  const id=b ? +b.dataset.ventaId : 0;
+  const v=(db.ventas||[]).find(function(x){return x.id===id;});
+  if(!v){ alert('No se encontró la venta.'); return; }
+  if(v.estado==='anulada'){ alert('Esta venta está anulada: no se puede editar.'); return; }
+  const ficha=document.getElementById('modal-ver-cliente');
+  const fichaAbierta=!!(ficha && ficha.classList.contains('open'));
+  cerrarModal('modal-comprobante-venta');
+  const mc=document.getElementById('modal-comprobante-venta'); if(mc) mc.style.zIndex='';
+  if(fichaAbierta){ cerrarModal('modal-ver-cliente'); }
+  abrirEditarVenta(id);
+  // solo si la ventana de edición realmente se abrió, se recuerda volver a la ficha
+  const mv=document.getElementById('modal-venta');
+  if(fichaAbierta && v.clienteId && mv && mv.classList.contains('open')) _volverAFichaCliente=v.clienteId;
+  else if(fichaAbierta && v.clienteId) setTimeout(function(){ verCliente(v.clienteId); },60);
+}
 let _verComprobanteActual=null; // {id, canal} — venta actualmente mostrada en el modal de comprobante, para el menú Imprimir
 function verComprobanteVenta(id){
   var v=db.ventas.find(function(x){return x.id===id;});
@@ -1067,11 +1087,13 @@ function construirTicketLocalHTML(v,cli){
     '</div>';
 }
 function mostrarTicketLocal(v,cli){
+  { const _be=document.getElementById('btn-editar-desde-comp'); if(_be){ _be.style.display = (v && v.id && v.estado!=='anulada') ? '' : 'none'; _be.dataset.ventaId = v && v.id ? v.id : ''; } } // v180
   document.getElementById('comprobante-venta-content').innerHTML=construirTicketLocalHTML(v,cli);
   abrirModal('modal-comprobante-venta');
 }
 // Este comprobante (el de la tabla ancha, usado para Envíos) no mostraba en ningún lado que un producto tenía descuento: el precio unitario ya viene con… (historial no publicado: 11-presupuestos-remitos-facturas.md)
 function mostrarComprobanteEnvio(v,cli){
+  { const _be=document.getElementById('btn-editar-desde-comp'); if(_be){ _be.style.display = (v && v.id && v.estado!=='anulada') ? '' : 'none'; _be.dataset.ventaId = v && v.id ? v.id : ''; } } // v180
   var num=String(v.id).padStart(4,'0');
   var rows=(v.items||[]).map(function(i){
     var p=db.productos.find(function(x){return x.id===i.pid;});

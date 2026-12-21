@@ -753,7 +753,7 @@ function toggleMenuImprimir(e){
     var opts='';
     if(esLocal){
       opts+='<div onclick="imprimirTermico58()" style="padding:10px 16px;cursor:pointer;display:flex;align-items:center;gap:8px;font-size:13px">🧾 Ticket 58 mm (Xprinter)</div>';
-      opts+='<div onclick="imprimirTermico()" style="padding:10px 16px;cursor:pointer;display:flex;align-items:center;gap:8px;font-size:13px">🧾 Imprimir térmico 80 mm</div>';
+      // v180: se quitó "Imprimir térmico 80 mm" (ya no se usa)
       opts+='<div style="height:1px;background:var(--border);margin:4px 0"></div>';
     }
     opts+='<div onclick="cerrarMenuImprimir();imprimirComprobante()" style="padding:10px 16px;cursor:pointer;display:flex;align-items:center;gap:8px;font-size:13px">📄 Imprimir A4</div>';
@@ -905,6 +905,11 @@ function toast(msg,dur=2200){
 function abrirModal(id){document.getElementById(id).classList.add('open');document.body.classList.add('modal-abierto');}
 function cerrarModal(id){
   document.getElementById(id).classList.remove('open');
+  // v180: si la venta se abrió para editar desde la ficha de un cliente, al cerrarla se vuelve a esa ficha (ya actualizada)
+  if(id==='modal-venta' && typeof _volverAFichaCliente!=='undefined' && _volverAFichaCliente){
+    const _cid=_volverAFichaCliente; _volverAFichaCliente=null;
+    setTimeout(function(){ try{ verCliente(_cid); if(typeof activarTabCliente==='function') activarTabCliente('ventas',_cid); }catch(e){} }, 60);
+  }
   if(!document.querySelector('.modal-overlay.open'))document.body.classList.remove('modal-abierto');
   // Cerrar siempre gana sobre minimizar: si por algún camino se cierra una ventana que había quedado en la lista de minimizadas (no debería pasar en uso n… (historial no publicado: 05-operaciones-seguras-nube.md)
   if(modalesMinimizados.length && modalesMinimizados.some(m=>m.id===id)){

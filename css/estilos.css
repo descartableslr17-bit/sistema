@@ -486,3 +486,7 @@ button:disabled{opacity:.38;cursor:not-allowed;pointer-events:none}
 .entrega-op b{display:block;font-size:14px;margin-bottom:2px;color:var(--text)}
 .entrega-op.on{border-color:#534AB7;background:#eeebfe}
 .entrega-op.on2{border-color:#1D9E75;background:#e6f4e6}
+
+/* PRODUCTO REPETIDO EN UNA VENTA (v181): la fila que ya estaba parpadea en amarillo */
+@keyframes filaRepetida{0%,60%{background:#fff3b0;box-shadow:0 0 0 2px #e0c64a}100%{background:transparent;box-shadow:none}}
+.fila-repetida{animation:filaRepetida 2.2s ease-out;border-radius:6px}

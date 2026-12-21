@@ -14,7 +14,7 @@ function addItemGeneric(contId,recalcFn){
       <input type="hidden" class="sel-producto" value="">
     </div>
     <div class="var-wrap-col" style="display:flex;align-items:center;gap:2px;min-width:0">
-      <select class="sel-variante" onchange="onCambioVarianteGeneric(this,this.dataset.recalc)" data-recalc="${recalcFn}" style="font-size:12px;height:34px;flex:1;min-width:0"><option value="">— variante —</option></select>
+      <select class="sel-variante" onchange="onCambioVarianteGeneric(this,this.dataset.recalc);evitarRepetidoEnFila(this.closest('.item-row-generico'),'variante')" data-recalc="${recalcFn}" style="font-size:12px;height:34px;flex:1;min-width:0"><option value="">— variante —</option></select>
       <button type="button" class="btn-varias-variantes" style="display:none;flex-shrink:0;width:24px;height:26px;padding:0;font-size:12px;border:1px solid var(--border2);border-radius:5px;background:var(--surface);color:var(--text2);cursor:pointer" title="Agregar varias variantes de este producto" onclick="abrirPopupVariasVariantes(this,'generico','${contId}','${recalcFn}')">☑</button>
     </div>
     <input type="number" class="input-cant" value="1" min="1" oninput="${recalcFn}()" style="text-align:center;height:34px" placeholder="Cant.">
@@ -30,7 +30,7 @@ function buscarProdGen(input){
   const matches=db.productos.filter(p=>p.nombre.toLowerCase().includes(q)||p.cat.toLowerCase().includes(q)||(p.codigo&&p.codigo.toLowerCase().includes(q))).slice(0,12);
   if(!matches.length){dd.style.display='none';return;}
   const recalcFn=input.dataset.recalc;
-  dd.innerHTML=matches.map(p=>`<div class="prod-dropdown-item" onmousedown="seleccionarProdGen(event,'${uid}',${p.id},'${recalcFn}')"><span class="prod-nombre">${p.nombre}</span><span class="prod-cat">${p.cat||''}</span></div>`).join('');
+  dd.innerHTML=matches.map(p=>`<div class="prod-dropdown-item" onmousedown="seleccionarProdGen(event,'${uid}',${p.id},'${recalcFn}');evitarRepetidoTrasElegir('${uid}')"><span class="prod-nombre">${p.nombre}</span><span class="prod-cat">${p.cat||''}</span></div>`).join('');
   dd.style.display='block';
 }
 function seleccionarProdGen(e,uid,pid,recalcFn){

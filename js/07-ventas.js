@@ -203,6 +203,57 @@ function toggleRemitoLocal(cb){
     document.getElementById('v-envio-dir').value='';
   }
 }
+// v181: un mismo producto, con la misma presentación, no se carga dos veces en la misma venta o presupuesto.
+// Si se elige de nuevo, se quita la fila nueva y el cursor va a la cantidad de la fila que ya estaba.
+// Si el producto tiene otra presentación sin usar, la fila nueva pasa a esa (ej. ya está X100 → queda "suelto").
+// Solo actúa cuando la usuaria elige; al abrir/editar una venta vieja no toca nada.
+function _filaClase(row){ return row.classList.contains('venta-item-row') ? '.venta-item-row' : '.item-row-generico'; }
+function _repetidoDe(row){
+  const pid=row.querySelector('.sel-producto').value; const sel=row.querySelector('.sel-variante');
+  if(!pid || !sel) return null;
+  const vid=sel.value;
+  const otras=[...row.parentElement.querySelectorAll(_filaClase(row))].filter(r=>r!==row && r.querySelector('.sel-producto').value===pid);
+  return {sel, vid, otras, igual: otras.find(r=>{ const s2=r.querySelector('.sel-variante'); return s2 && s2.value===vid; })||null};
+}
+function evitarRepetidoEnFila(row, origen){
+  if(!row || !row.parentElement) return;
+  const d=_repetidoDe(row); if(!d || !d.igual) return;
+  if(origen==='producto'){
+    // ¿hay otra presentación de este producto que todavía no esté cargada?
+    const usadas=new Set(d.otras.map(r=>r.querySelector('.sel-variante').value));
+    const libre=[...d.sel.options].find(o=>o.value && !usadas.has(o.value));
+    if(libre){
+      d.sel.value=libre.value;
+      if(_filaClase(row)==='.venta-item-row') onCambioVariante(d.sel); else onCambioVarianteGeneric(d.sel, d.sel.dataset.recalc);
+      _marcarFila(row); _marcarFila(d.igual);
+      const _nom=(row.querySelector('.prod-buscar')||{}).value||'Ese producto';
+      const _ya=((d.igual.querySelector('.sel-variante').selectedOptions[0]||{}).textContent||'').split(' — ')[0];
+      const _nueva=(libre.textContent||'').split(' — ')[0];
+      toast('⚠ '+_nom+' ya está cargado en '+_ya+': esta fila nueva quedó en '+_nueva+'. Si era otro producto, borrala.', 5000);
+      return;
+    }
+  }
+  // Misma presentación ya cargada: se quita la fila nueva y se va a la que estaba
+  const destino=d.igual;
+  const nombre=(destino.querySelector('.prod-buscar')||{}).value||'Ese producto';
+  const esVenta=_filaClase(row)==='.venta-item-row';
+  const recalc=esVenta ? null : d.sel.dataset.recalc;
+  row.remove();
+  if(esVenta){ recalcTotal(); if(typeof actualizarBloqueoListaVenta==='function') actualizarBloqueoListaVenta(); }
+  else if(recalc && window[recalc]) window[recalc]();
+  _marcarFila(destino);
+  setTimeout(function(){ const c=destino.querySelector('.input-cant'); if(c){ c.focus(); try{c.select();}catch(e){} } }, 40);
+  toast('⚠ '+nombre+' ya estaba cargado: cambiá la cantidad en esa fila', 4000);
+}
+function evitarRepetidoTrasElegir(uid){
+  const dd=document.getElementById('dd-'+uid); if(!dd) return;
+  const row=dd.closest('.venta-item-row, .item-row-generico');
+  evitarRepetidoEnFila(row,'producto');
+}
+function _marcarFila(row){
+  row.classList.remove('fila-repetida'); void row.offsetWidth; row.classList.add('fila-repetida');
+  setTimeout(function(){ row.classList.remove('fila-repetida'); }, 2200);
+}
 function addItem(){
   const cont=document.getElementById('v-items');
   const uid='vi'+Date.now()+Math.random().toString(36).slice(2,5);
@@ -214,7 +265,7 @@ function addItem(){
       <input type="hidden" class="sel-producto" value="">
     </div>
     <div class="var-wrap-col" style="display:flex;align-items:center;gap:2px;min-width:0">
-      <select class="sel-variante" onchange="onCambioVariante(this)" onkeydown="avanzarCampoVenta(event,this,'.input-cant',filaTieneProducto)" style="font-size:11px;height:30px;padding:0 4px;flex:1;min-width:0"><option value="">— var —</option></select>
+      <select class="sel-variante" onchange="onCambioVariante(this);evitarRepetidoEnFila(this.closest('.venta-item-row'),'variante')" onkeydown="avanzarCampoVenta(event,this,'.input-cant',filaTieneProducto)" style="font-size:11px;height:30px;padding:0 4px;flex:1;min-width:0"><option value="">— var —</option></select>
       <button type="button" class="btn-varias-variantes" style="display:none;flex-shrink:0;width:20px;height:24px;padding:0;font-size:11px;border:1px solid var(--border2);border-radius:5px;background:var(--surface);color:var(--text2);cursor:pointer" title="Agregar varias variantes de este producto" onclick="abrirPopupVariasVariantes(this,'venta')">☑</button>
     </div>
     <input type="number" class="input-cant" value="1" min="1" oninput="recalcTotal()" onkeydown="avanzarCampoVenta(event,this,'.input-precio-unit',valorPositivo)" style="text-align:center;height:30px;font-size:12px;width:100%">
@@ -918,7 +969,7 @@ function buscarProdVenta(input){
   if(!matches.length){dd.style.display='none';return;}
   // Mostrar todos si hay búsqueda, o los primeros 15 si está en blanco
   const mostrar = q.length>=2 ? matches : matches.slice(0,15);
-  dd.innerHTML=mostrar.map(p=>`<div class="prod-dropdown-item" data-pid="${p.id}" onmousedown="seleccionarProdVenta(event,'${uid}',${p.id})"><span class="prod-nombre">${p.nombre}</span><span class="prod-cat">${p.cat||''}</span></div>`).join('');
+  dd.innerHTML=mostrar.map(p=>`<div class="prod-dropdown-item" data-pid="${p.id}" onmousedown="seleccionarProdVenta(event,'${uid}',${p.id});evitarRepetidoTrasElegir('${uid}')"><span class="prod-nombre">${p.nombre}</span><span class="prod-cat">${p.cat||''}</span></div>`).join('');
   dd.style.display='block';
   posicionarDropdownFixed(dd,input);
 }

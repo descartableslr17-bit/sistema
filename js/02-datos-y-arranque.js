@@ -6,7 +6,10 @@ const fmt=n=>'$'+Math.round(n).toLocaleString('es-AR');
 const fmtN=n=>Math.round(n).toLocaleString('es-AR');
 const hoy=()=>new Date().toLocaleDateString('es-AR');
 const hora=()=>{const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');};
-const isoHoy=()=>new Date().toISOString().split('T')[0];
+// Fecha en formato AAAA-MM-DD según la hora de la compu (Argentina), no la hora universal.
+// Antes usaba toISOString(), que después de las 21 hs ya daba el día siguiente.
+const isoLocal=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const isoHoy=()=>isoLocal(new Date());
 const isoFecha=s=>s?new Date(s+'T00:00:00').toLocaleDateString('es-AR'):'—';
 
 let db=cargarDB();

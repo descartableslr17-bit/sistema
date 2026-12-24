@@ -108,7 +108,7 @@ function abrirModalPresupuesto(){
   llenarSelectClientes('pres-cliente');
   document.getElementById('pres-fecha').value=isoHoy();
   const v=new Date();v.setDate(v.getDate()+7);
-  document.getElementById('pres-validez').value=v.toISOString().split('T')[0];
+  document.getElementById('pres-validez').value=isoLocal(v);
   document.getElementById('pres-items').innerHTML='';
   document.getElementById('pres-obs').value='';
   document.getElementById('pres-total').textContent='$0';
@@ -731,7 +731,7 @@ function abrirModalEncargo(id){
   document.getElementById('menc-titulo').textContent=id?'Editar encargo':'Nuevo encargo';
   llenarSelectClientes('enc-cliente');
   const v=new Date();v.setDate(v.getDate()+7);
-  document.getElementById('enc-fecha-limite').value=v.toISOString().split('T')[0];
+  document.getElementById('enc-fecha-limite').value=isoLocal(v);
   document.getElementById('enc-prod-buscar').value='';
   document.getElementById('enc-prod-id').value='';
   document.getElementById('enc-cantidad').value=1;

@@ -1638,7 +1638,7 @@ function abrirModalDeuda(){
   document.getElementById('cc-fecha').value=isoHoy();
   document.getElementById('cc-concepto').value='';document.getElementById('cc-monto').value='';
   const v=new Date();v.setDate(v.getDate()+30);
-  document.getElementById('cc-vencimiento').value=v.toISOString().split('T')[0];
+  document.getElementById('cc-vencimiento').value=isoLocal(v);
   abrirModal('modal-deuda');
 }
 // Carga de deuda manual SEGURA: el número de deuda sale de la nube y la deuda se agrega sobre los datos de la nube; esta computadora cambia recién cuand… (historial no publicado: 10-clientes-y-cuenta-corriente.md)

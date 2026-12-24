@@ -768,7 +768,7 @@ function exportarDatos(){
     const blob = new Blob([datos], {type:'application/json'});
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    const fecha = new Date().toISOString().split('T')[0];
+    const fecha = isoHoy();
     a.href = url;
     a.download = 'LR_Descartables_backup_'+fecha+'.json';
     document.body.appendChild(a);

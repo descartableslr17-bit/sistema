@@ -373,7 +373,7 @@ async function crearVentaEnColeccionSegura(datosVentaSinId, items, pagosParaCuen
       const hoy30 = new Date(); hoy30.setDate(hoy30.getDate()+30);
       nuevaDeuda = {
         id: ccId, clienteId: venta.clienteId, fecha: venta.fecha || isoHoy(),
-        vencimiento: hoy30.toISOString().split('T')[0],
+        vencimiento: isoLocal(hoy30),
         concepto: 'Venta #'+venta.id+(cli?' - '+cli.nombre:''),
         monto: venta.total, pagado: 0, estado: 'pendiente',
         tipo: 'venta', ventaId: venta.id

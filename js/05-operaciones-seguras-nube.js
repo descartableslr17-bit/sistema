@@ -889,6 +889,9 @@ updateInicio();
   if(id==='envios'){ if(typeof renderEnvios==='function') renderEnvios(); }
   if(id==='cajalocal'){ if(typeof renderPanelCaja==='function') renderPanelCaja('local'); }
   if(id==='clientes')renderClientesSeccion();
+  // v183: al entrar se redibujan con los datos actuales (antes quedaba lo dibujado al abrir el sistema y parecía que no había encargos)
+  if(id==='presupuestos'){ if(typeof renderPresupuestos==='function') renderPresupuestos(); }
+  if(id==='encargos'){ if(typeof renderEncargos==='function') renderEncargos(); }
   if(id==='remitos')renderRemitos();
   if(id==='facturas')renderFacturas();
   if(id==='gastos'){renderGastos();}

@@ -453,21 +453,43 @@ function renderTabCliente(tab, id){
       // se marca visualmente para dejar claro que esas filas no son pagos
       // financieros independientes — eliminar cualquiera revierte el
       // cobro completo (ver eliminarPagoCliente).
-      const conteoCobro={};
-      pagos.forEach(p=>{ if(p.cobroId) conteoCobro[p.cobroId]=(conteoCobro[p.cobroId]||0)+1; });
+      // v184: un cobro repartido entre varias deudas se muestra en UNA fila con el total
+      // que pagó el cliente, y abajo el detalle de cómo se repartió (solo es la vista).
+      const grupos=[]; const porCobro={};
+      pagos.forEach(p=>{
+        if(p.cobroId){
+          if(!porCobro[p.cobroId]){ porCobro[p.cobroId]={p:p, filas:[]}; grupos.push(porCobro[p.cobroId]); }
+          porCobro[p.cobroId].filas.push(p);
+        } else grupos.push({p:p, filas:[p]});
+      });
+      const _descDeuda=function(f){
+        const d=f.deudaId!=null ? (db.cuentaCorriente||[]).find(x=>x.id===f.deudaId) : null;
+        const vid=f.ventaId || (d && d.ventaId);
+        const v=vid ? (db.ventas||[]).find(x=>x.id===vid) : null;
+        const fecha=(v && v.fecha) || (d && d.fecha) || '';
+        const fTxt=fecha ? ' · '+fechaARFicha(fecha).split('/').slice(0,2).join('/') : '';
+        if(vid) return `<span style="cursor:pointer;text-decoration:underline dotted" onclick="verComprobanteVentaApilado(${vid})" title="Ver la venta">Venta #${vid}</span>${fTxt}`;
+        if(d && d.concepto) return String(d.concepto).replace(/</g,'&lt;')+fTxt;
+        return 'Deuda'+fTxt;
+      };
       html+=`<p style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--text3);margin:0 0 8px">💳 Pagos de deuda registrados</p>
       <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Importe</th><th>Método</th><th>Lugar</th><th>Obs.</th><th></th></tr></thead><tbody>`+
-      pagos.map(p=>{
-        const esGrupo = p.cobroId && conteoCobro[p.cobroId]>1;
-        const badgeGrupo = esGrupo ? ' <span class="badge badge-warn" style="font-size:10px" title="Este cobro se repartió entre varias deudas. Eliminar cualquiera de sus filas revierte el cobro completo.">Cobro agrupado #'+String(p.cobroId).replace('cobro_cc_','')+'</span>' : '';
-        return `<tr>
-        <td>${fechaARFicha(p.fecha)}</td>
-        <td style="font-family:monospace;font-weight:600;color:var(--green-text)">${fmt(p.monto)}</td>
+      grupos.map(g=>{
+        const p=g.p; const esGrupo=g.filas.length>1;
+        const total=Math.round(g.filas.reduce((a,f)=>a+(+f.monto||0),0)*100)/100;
+        const badgeGrupo = esGrupo ? ' <span class="badge badge-ok" style="font-size:10px" title="Un solo pago que se repartió entre varias deudas. Eliminarlo revierte el pago completo.">pagó '+g.filas.length+' deudas</span>' : '';
+        const detalle = esGrupo ? `<tr class="pago-grupo-detalle"><td style="border-top:none;padding-top:0"></td><td colspan="5" style="border-top:none;padding-top:0">
+            <div style="background:var(--bg2);border-radius:8px;padding:6px 10px;font-size:12px;color:var(--text2)">`+
+            g.filas.slice().reverse().map(f=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:2px 0"><span>${_descDeuda(f)}</span><span style="font-family:monospace">${fmt(f.monto)}</span></div>`).join('')+
+            `</div></td></tr>` : '';
+        return `<tr${esGrupo?' class="pago-grupo"':''}>
+        <td${esGrupo?' style="border-bottom:none"':''}>${fechaARFicha(p.fecha)}</td>
+        <td style="font-family:monospace;font-weight:600;color:var(--green-text)">${fmt(total)}</td>
         <td>${p.medio||'—'}${badgeGrupo}</td>
         <td style="font-size:12px">${p.canal==='fuera_de_caja'?'Fuera de caja':(p.canal==='envios'?'Envíos':(p.canal==='local'?'Local':'—'))}</td>
         <td style="color:var(--text2)">${p.obs||'—'}</td>
         <td style="white-space:nowrap"><button class="btn" style="padding:3px 8px;font-size:11px" title="Editar lugar de cobro, fecha u observaciones" onclick="abrirEditarPagoCliente(${p.id},${id})">✏️</button> <button class="btn btn-danger" style="padding:3px 8px;font-size:11px" onclick="eliminarPagoCliente(${p.id},${id})">✕</button></td>
-      </tr>`;
+      </tr>`+detalle;
       }).join('')+'</tbody></table></div>';
     }
 

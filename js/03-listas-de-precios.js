@@ -409,10 +409,11 @@ function descargarImagenLista(listaId){
 }
 
 // "Copiar imagen" del comprobante (menú Imprimir ▾) (historial no publicado: 03-listas-de-precios.md)
-function copiarComprobanteComoImagen(){
+// v186: se le puede pasar el id de otro contenido (ej. el presupuesto: 'pres-preview-content')
+function copiarComprobanteComoImagen(idContenido){
   var contenidoTermico=document.getElementById('comprobante-termico-content');
   var contenidoNormal=document.getElementById('comprobante-venta-content');
-  var contenido=(contenidoTermico && contenidoTermico.style.display!=='none') ? contenidoTermico : contenidoNormal;
+  var contenido=idContenido ? document.getElementById(idContenido) : ((contenidoTermico && contenidoTermico.style.display!=='none') ? contenidoTermico : contenidoNormal);
   if(!contenido || !contenido.innerHTML.trim()){
     alert('No hay un comprobante abierto para copiar.');
     return;
@@ -421,7 +422,7 @@ function copiarComprobanteComoImagen(){
     alert('No se pudo cargar la herramienta de imágenes. Revisá tu conexión a internet e intentá de nuevo.');
     return;
   }
-  var promesa=_lrCapturarComprobante();
+  var promesa=_lrCapturarComprobante(idContenido);
   var fallo=function(e){
     console.error(e);
     alert('Hubo un error generando la imagen del comprobante.');
@@ -454,10 +455,10 @@ function copiarComprobanteComoImagen(){
 // solo el comprobante y lo que lo contiene. Si el comprobante no cambió, reusa la
 // imagen ya preparada (se empieza a preparar al abrir el menú Imprimir).
 var _lrCapturaCache=null;
-function _lrCapturarComprobante(){
+function _lrCapturarComprobante(idContenido){
   var termico=document.getElementById('comprobante-termico-content');
   var normal=document.getElementById('comprobante-venta-content');
-  var el=(termico && termico.style.display!=='none') ? termico : normal;
+  var el=idContenido ? document.getElementById(idContenido) : ((termico && termico.style.display!=='none') ? termico : normal);
   if(!el || !el.innerHTML.trim()) return Promise.reject(new Error('No hay comprobante abierto'));
   if(typeof html2canvas==='undefined') return Promise.reject(new Error('html2canvas no cargó'));
   var clave=el.id+'|'+el.innerHTML;

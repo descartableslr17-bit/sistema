@@ -7,11 +7,10 @@ function buscarProductoEncargo(){
   const dd=document.getElementById('enc-prod-dropdown');
   const q=(input.value||'').toLowerCase().trim();
   if(!q){dd.style.display='none';return;}
-  const matches=db.productos.filter(p=>
-    p.nombre.toLowerCase().includes(q)||
-    (p.cat&&p.cat.toLowerCase().includes(q))||
-    (p.codigo&&p.codigo.toLowerCase().includes(q))
-  ).slice(0,12);
+  // v185: sin límite de 12 y primero los que tienen la palabra en el nombre
+  const _n=db.productos.filter(p=>p.nombre.toLowerCase().includes(q));
+  const _o=db.productos.filter(p=>!p.nombre.toLowerCase().includes(q)&&((p.cat&&p.cat.toLowerCase().includes(q))||(p.codigo&&p.codigo.toLowerCase().includes(q))));
+  const matches=q.length>=2?_n.concat(_o):_n.concat(_o).slice(0,15);
   if(!matches.length){dd.style.display='none';return;}
   dd.innerHTML=matches.map(p=>
     '<div class="prod-dropdown-item" onmousedown="seleccionarProductoEncargo(event,'+p.id+')">'+

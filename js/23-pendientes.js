@@ -152,7 +152,7 @@ function pendBuscarProducto(){
   if(!inp||!dd) return;
   const q=(inp.value||'').toLowerCase().trim();
   if(!q){ dd.style.display='none'; return; }
-  const m=(db.productos||[]).filter(p=>p.nombre && p.nombre.toLowerCase().includes(q)).slice(0,10);
+  const m=(db.productos||[]).filter(p=>p.nombre && p.nombre.toLowerCase().includes(q)).slice(0,40);
   if(!m.length){ dd.style.display='none'; return; }
   dd.innerHTML=m.map(p=>`<div class="prod-dropdown-item" onmousedown="pendElegirProducto(event,${p.id})"><span class="prod-nombre">${_pendEsc(p.nombre)}</span><span class="prod-cat">${_pendEsc(p.cat||'')}</span></div>`).join('');
   dd.style.display='block';

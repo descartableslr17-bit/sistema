@@ -27,7 +27,11 @@ function buscarProdGen(input){
   const dd=document.getElementById('dd-'+uid);
   const q=input.value.toLowerCase().trim();
   if(!q){dd.style.display='none';return;}
-  const matches=db.productos.filter(p=>p.nombre.toLowerCase().includes(q)||p.cat.toLowerCase().includes(q)||(p.codigo&&p.codigo.toLowerCase().includes(q))).slice(0,12);
+  // v185: antes cortaba en 12 resultados y quedaban productos afuera (ej. "alumi" traía primero los de la categoría).
+  // Ahora: primero los que tienen la palabra en el NOMBRE, después los de la categoría/código, y sin límite (como en Ventas).
+  const _n=db.productos.filter(p=>p.nombre.toLowerCase().includes(q));
+  const _o=db.productos.filter(p=>!p.nombre.toLowerCase().includes(q)&&(((p.cat||'').toLowerCase().includes(q))||(p.codigo&&p.codigo.toLowerCase().includes(q))));
+  const matches=q.length>=2?_n.concat(_o):_n.concat(_o).slice(0,15);
   if(!matches.length){dd.style.display='none';return;}
   const recalcFn=input.dataset.recalc;
   dd.innerHTML=matches.map(p=>`<div class="prod-dropdown-item" onmousedown="seleccionarProdGen(event,'${uid}',${p.id},'${recalcFn}');evitarRepetidoTrasElegir('${uid}')"><span class="prod-nombre">${p.nombre}</span><span class="prod-cat">${p.cat||''}</span></div>`).join('');

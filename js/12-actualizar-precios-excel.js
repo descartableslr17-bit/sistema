@@ -266,10 +266,25 @@ function avisarErrorListaPrecios(msg){
 }
 // v173: control antes de guardar. Compara lo que va a quedar con lo que hay hoy.
 function revisarCambiosListaPrecios(){
-  const av={costoMayor:[], cambioCosto:[], cambioPrecio:[], pierdeVariantes:[]};
+  const av={costoMayor:[], cambioCosto:[], cambioPrecio:[], pierdeVariantes:[], repetidos:[]};
   const pct=(a,b)=>Math.round(Math.abs(a-b)/b*100);
+  // v187: dos o más filas del Excel que van al MISMO producto del sistema. Al guardar,
+  // la última pisa a la anterior, y en la próxima carga vuelve a salir el aviso de
+  // "cambia más de 50%" (por eso se repetía siempre el mismo cartel).
+  const porProd={};
+  (preciosData||[]).forEach((f,i)=>{ if(!f.nuevo && f.prod){ (porProd[f.prod.id]=porProd[f.prod.id]||[]).push(i); } });
+  const idsRepetidos=new Set();
+  Object.keys(porProd).forEach(pid=>{
+    const idxs=porProd[pid]; if(idxs.length<2) return;
+    idsRepetidos.add(+pid);
+    const p=preciosData[idxs[0]].prod;
+    const norm=normalizarNombreImportPrecios;
+    av.repetidos.push({prod:p, filas:idxs.map(i=>{ const f=preciosData[i];
+      return {idx:i, nombre:f.nombre, costo:f.costo, porAlias: norm(f.nombre)!==norm(p.nombre)}; })});
+  });
   (preciosData||[]).forEach(f=>{
     if(f.nuevo || !f.prod) return;
+    if(idsRepetidos.has(f.prod.id)) return; // ya se avisa arriba como "repetido"
     const p=f.prod;
     const vars=parsearVariantesFilaExcel(p.nombre,f.variantesHeader,f.pcts,f.pvs,f.costo);
     const tieneVars=p.variantes&&p.variantes.length;
@@ -296,7 +311,7 @@ function revisarCambiosListaPrecios(){
       av.cambioPrecio.push(p.nombre+': '+fmt(p.precio)+' → '+fmt(precioPrincipal));
     }
   });
-  av.total=av.costoMayor.length+av.cambioCosto.length+av.cambioPrecio.length+av.pierdeVariantes.length;
+  av.total=av.costoMayor.length+av.cambioCosto.length+av.cambioPrecio.length+av.pierdeVariantes.length+av.repetidos.length;
   return av;
 }
 function htmlAvisosListaPrecios(av){
@@ -307,7 +322,40 @@ function htmlAvisosListaPrecios(av){
     bloque('Costo mayor que el precio de venta',av.costoMayor)+
     bloque('Precio de compra cambia más de 50%',av.cambioCosto)+
     bloque('Precio de venta cambia más de 50%',av.cambioPrecio)+
-    bloque('Productos que pierden variantes',av.pierdeVariantes)+'</div>';
+    bloque('Productos que pierden variantes',av.pierdeVariantes)+htmlRepetidosListaPrecios(av.repetidos)+'</div>';
+}
+// v187: bloque "dos filas del Excel van al mismo producto" con botón para separar
+function htmlRepetidosListaPrecios(rep){
+  if(!rep||!rep.length) return '';
+  const esc=t=>String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  return '<div style="margin-top:8px"><b>Filas del Excel que van al mismo producto ('+rep.length+')</b>'+
+    '<div style="font-size:11px;margin:2px 0 4px">Al guardar, la última fila pisa a la anterior y la próxima vez vuelve a salir este cartel.</div>'+
+    rep.map(r=>'<div style="background:#fff;border-radius:6px;padding:6px 8px;margin-top:4px;color:var(--text1,#222)">'+
+      '<div style="font-weight:600">'+esc(r.prod.nombre)+' <span style="font-weight:400;color:var(--text3)">(en el sistema)</span> recibe:</div>'+
+      r.filas.map(f=>'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:2px 0">'+
+        '<span>• Fila del Excel "<b>'+esc(f.nombre)+'</b>" — compra '+fmt(f.costo||0)+'</span>'+
+        (f.porAlias?'<button class="btn" style="padding:2px 8px;font-size:11px;white-space:nowrap" onclick="separarFilaRepetidaLP('+f.idx+')" title="Esta fila no es este producto: elegí el correcto abajo">↩️ No es este: elegir otro</button>':'<span style="color:var(--text3);font-size:11px;white-space:nowrap">mismo nombre</span>')+
+      '</div>').join('')+
+      (r.filas.every(f=>!f.porAlias)?'<div style="font-size:11px;color:var(--text3);margin-top:2px">Está dos veces con el mismo nombre en el Excel: borrá una de las filas en el Excel.</div>':'')+
+    '</div>').join('')+'</div>';
+}
+// "Elegir otro producto": olvida que ese nombre del Excel era este producto y la fila
+// pasa a "Requiere revisión", para elegir el producto correcto (o crear uno nuevo).
+function separarFilaRepetidaLP(idx){
+  const f=preciosData[idx]; if(!f||!f.prod) return;
+  const prod=f.prod; const norm=normalizarNombreImportPrecios; const n=norm(f.nombre);
+  prod.aliasesExcel=(prod.aliasesExcel||[]).filter(a=>a!==n);
+  guardarDB();
+  const cand=db.productos.filter(p=>{ const pn=norm(p.nombre); return pn.includes(n)||n.includes(pn)||(prod.cat&&p.cat===prod.cat); });
+  if(!cand.some(p=>p.id===prod.id)) cand.unshift(prod);
+  preciosData.splice(idx,1);
+  if(!preciosData._revision) preciosData._revision=[];
+  preciosData._revision.push({nombre:f.nombre,cat:prod.cat||'',costo:f.costo,pct1:f.pct1,pct2:f.pct2,pv1:f.pv1,pv2:f.pv2,pcts:f.pcts,pvs:f.pvs,variantesHeader:f.variantesHeader,
+    candidatos:cand.slice(0,12).map(p=>({id:p.id,nombre:p.nombre}))});
+  renderRevisionPrecios();
+  document.getElementById('btn-confirmar-precios').disabled=preciosData.length===0;
+  try{ const w=document.getElementById('revision-wrap'); if(w) w.scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){}
+  toast('Elegí abajo a qué producto va "'+f.nombre+'"');
 }
 function htmlColumnasListaPrecios(r){
   return '<div style="margin-bottom:8px;padding:8px 10px;border-radius:var(--radius);background:var(--bg2);font-size:12px;line-height:1.6">'+
@@ -543,6 +591,7 @@ function confirmarActualizarPrecios(){
       (avLP.cambioCosto.length?'• '+avLP.cambioCosto.length+' con el precio de compra cambiando más de 50%\n':'')+
       (avLP.cambioPrecio.length?'• '+avLP.cambioPrecio.length+' con el precio de venta cambiando más de 50%\n':'')+
       (avLP.pierdeVariantes.length?'• '+avLP.pierdeVariantes.length+' que pierden variantes\n':'')+
+      (avLP.repetidos.length?'• '+avLP.repetidos.length+' producto(s) que reciben más de una fila del Excel\n':'')+
       '\nSi son muchos, las columnas pueden estar corridas: tocá Cancelar y no se guarda nada.\n¿Guardar igual?')) return;
   let actualizados=0, creados=0;
   const avisos=[];

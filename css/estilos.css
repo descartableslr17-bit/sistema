@@ -490,3 +490,6 @@ button:disabled{opacity:.38;cursor:not-allowed;pointer-events:none}
 /* PRODUCTO REPETIDO EN UNA VENTA (v181): la fila que ya estaba parpadea en amarillo */
 @keyframes filaRepetida{0%,60%{background:#fff3b0;box-shadow:0 0 0 2px #e0c64a}100%{background:transparent;box-shadow:none}}
 .fila-repetida{animation:filaRepetida 2.2s ease-out;border-radius:6px}
+
+/* v188: saldo anterior en el historial del cliente */
+.fila-saldo-anterior td{background:#fff7dc !important}

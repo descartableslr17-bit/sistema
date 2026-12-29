@@ -363,7 +363,7 @@ function verCliente(id){
           <span>Saldo a favor: <strong>${fmt(0)}</strong></span>
         </div>
       </div>
-      ${saldo>0?`<div style="margin-top:12px"><button class="btn btn-primary" onclick="abrirPagoDesdeCliente(${id})">💳 Registrar pago de deuda</button></div>`:''}
+      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">${saldo>0?`<button class="btn btn-primary" onclick="abrirPagoDesdeCliente(${id})">💳 Registrar pago de deuda</button>`:''}<button class="btn" onclick="abrirSaldoAnterior(${id})" title="Lo que te debía de antes de usar el sistema (no es una venta)">+ Saldo anterior</button></div>
     </div>
     <!-- Pestañas -->
     <div class="tabs" id="tabs-cliente" style="margin-bottom:12px">
@@ -533,6 +533,15 @@ function renderTabCliente(tab, id){
     return {estado, cobrado, cobros};
   };
   const infoPorVenta={}; ventas.forEach(v=>{ infoPorVenta[v.id]=infoVenta(v); });
+  // v188: deudas sueltas (saldo anterior / deuda cargada a mano) se ven como fila propia
+  const sueltas=(db.cuentaCorriente||[]).filter(d=>d.clienteId===id && !d.ventaId && !d.anulada).map(d=>{
+    const ps=pagos.filter(p=>p.deudaId===d.id); ps.forEach(p=>idsPagoEnVenta.add(p.id));
+    const cobrado=Math.round(ps.reduce((a,p)=>a+p.monto,0)*100)/100;
+    const pend=Math.max(0,Math.round((d.monto-cobrado)*100)/100);
+    const vistos=new Set(); const cobros=[];
+    ps.slice().sort((x,y)=>String(x.fecha).localeCompare(String(y.fecha))).forEach(p=>{ const k=(p.cobroId||('solo_'+p.id))+'|'+p.fecha; if(vistos.has(k)) return; vistos.add(k); cobros.push({fecha:p.fecha, medio:p.medio||''}); });
+    return {fecha:d.fecha||'', hora:'', tipo:'suelta', deuda:d, cobrado, cobros, estado: cobrado>0&&pend<=0.5?'cobrada':(cobrado>0?'parcial':'pendiente')};
+  });
   const gruposPago={};
   pagos.forEach(p=>{
     if(idsPagoEnVenta.has(p.id)) return; // ya se ve dentro de su venta
@@ -547,7 +556,8 @@ function renderTabCliente(tab, id){
   }));
   const items=[
     ...ventas.map(v=>({fecha:v.fecha,hora:v.hora||'',tipo:'venta',estado:v.estado,total:v.total,id:v.id})),
-    ...pagosAgrupados
+    ...pagosAgrupados,
+    ...sueltas
   ].sort((a,b)=>{
     const da=new Date(a.fecha.split('/').reverse().join('-')+(a.hora?' '+a.hora:''));
     const db2=new Date(b.fecha.split('/').reverse().join('-')+(b.hora?' '+b.hora:''));
@@ -556,6 +566,19 @@ function renderTabCliente(tab, id){
   if(!items.length){cont.innerHTML='<div class="empty">Sin movimientos</div>';return;}
   cont.innerHTML='<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Estado</th><th>Total</th><th>Cobrado</th><th>Cobro (fecha · método)</th></tr></thead><tbody>'+
     items.map(it=>{
+      if(it.tipo==='suelta'){
+        const d=it.deuda; const esSA=esSaldoAnterior(d);
+        const nota=String(d.obs||d.concepto||'').replace(/^Saldo anterior( al [0-9\/]+)?( - )?/,'').replace(/</g,'&lt;');
+        const cobrosHTML=it.cobros.length?it.cobros.map(c=>fechaARFicha(c.fecha)+(c.medio?' · '+c.medio:'')).join('<br>'):'';
+        return `<tr class="fila-saldo-anterior">
+          <td>${fechaARFicha(it.fecha)}</td>
+          <td><b>📌 ${esSA?'Saldo anterior':String(d.concepto||'Deuda').replace(/</g,'&lt;')}</b>${esSA?`<div style="font-size:11px;color:#8a5a00">${nota||'lo que debía antes del sistema'}</div>`:''}</td>
+          <td><span class="badge badge-${it.estado==='cobrada'?'ok':'warn'}">${it.estado}</span></td>
+          <td style="font-family:monospace;font-weight:600">${fmt(d.monto)}</td>
+          <td style="font-family:monospace;font-weight:600;color:var(--green-text)">${it.cobrado>0?fmt(it.cobrado):'—'}</td>
+          <td style="font-size:12px">${cobrosHTML}${cobrosHTML?'<br>':''}<button class="btn" style="padding:2px 7px;font-size:11px" title="Corregir monto, fecha o nota" onclick="abrirSaldoAnterior(${id},${d.id})">✏️</button> <button class="btn btn-danger" style="padding:2px 7px;font-size:11px" title="Borrar" onclick="borrarSaldoAnterior(${id},${d.id})">✕</button></td>
+        </tr>`;
+      }
       if(it.tipo==='venta'){
         const inf=infoPorVenta[it.id];
         const txtEstado=inf.estado==='cobrada'?'cobrada':(inf.estado==='parcial'?'parcial':'pendiente');
@@ -1653,6 +1676,90 @@ async function confirmarRepararVentasCobradas(ventaIds, btn){
   try{ renderCC(); updateCCMetrics(); if(typeof renderVentas==='function') renderVentas(); }catch(e){}
   const n=out.r ? out.r.reparadas.length : null;
   toast(n===null ? '✅ Ventas reparadas' : (n ? '✅ '+n+' ventas reparadas' : 'No había nada para reparar (ya estaban al día)'));
+}
+// ── v188: SALDO ANTERIOR desde la ficha del cliente ──
+function esSaldoAnterior(d){ return d && (d.tipo==='saldo_anterior' || /^Saldo anterior/i.test(String(d.obs||'')) || /^Saldo anterior/i.test(String(d.concepto||''))); }
+function _refrescarFichaCliente(clienteId){
+  try{ verCliente(clienteId); activarTabCliente('historial',clienteId); }catch(e){}
+  try{ renderCC(); updateCCMetrics(); }catch(e){}
+  try{ renderClientes(); }catch(e){}
+}
+function abrirSaldoAnterior(clienteId, deudaId){
+  const cli=db.clientes.find(c=>c.id===clienteId); if(!cli) return;
+  const d=deudaId?(db.cuentaCorriente||[]).find(x=>x.id===deudaId):null;
+  if(deudaId && !d){ toast('Ese saldo ya no existe'); return; }
+  const notaVieja=d?String(d.nota!=null?d.nota:(d.obs||d.concepto||'')).replace(/^Saldo anterior( al [0-9\/]+)?( - )?/,''):'';
+  const esc=t=>String(t||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+  const ov=document.createElement('div');
+  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:400;display:flex;align-items:center;justify-content:center';
+  ov.innerHTML=`<div style="background:var(--surface);border-radius:var(--radius-xl);padding:22px;width:360px;max-width:92vw;border:2px solid #e0a100;box-shadow:0 20px 60px rgba(0,0,0,.2)">
+    <h3 style="font-size:15px;font-weight:600;margin-bottom:6px">${d?'Corregir saldo anterior':'Saldo anterior'} de ${esc(cli.nombre)}</h3>
+    <div style="font-size:12px;color:var(--text2);margin-bottom:12px">Lo que te debía de antes de empezar a usar el sistema. No es una venta: no toca stock ni caja.</div>
+    <div class="form-group" style="margin-bottom:10px"><label>Monto</label><input type="number" id="sa-monto" min="0" value="${d?d.monto:''}" style="width:100%"></div>
+    <div class="form-group" style="margin-bottom:10px"><label>Fecha (desde cuándo lo debe)</label><input type="date" id="sa-fecha" value="${d?(d.fecha||''):isoHoy()}" style="width:100%"></div>
+    <div class="form-group" style="margin-bottom:14px"><label>Nota (opcional)</label><input type="text" id="sa-nota" value="${esc(notaVieja)}" placeholder="Ej: cuaderno viejo" style="width:100%"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="sa-cancel">Cancelar</button><button class="btn btn-primary" id="sa-ok">Guardar</button></div></div>`;
+  document.body.appendChild(ov);
+  const cerrar=()=>{ if(ov.parentNode) document.body.removeChild(ov); };
+  document.getElementById('sa-cancel').onclick=cerrar;
+  ov.onclick=e=>{ if(e.target===ov) cerrar(); };
+  setTimeout(()=>{ const m=document.getElementById('sa-monto'); if(m) m.focus(); },50);
+  document.getElementById('sa-ok').onclick=async function(){
+    const monto=Math.round((+document.getElementById('sa-monto').value||0)*100)/100;
+    const fecha=document.getElementById('sa-fecha').value||isoHoy();
+    const nota=document.getElementById('sa-nota').value.trim();
+    if(!(monto>0)){ alert('Poné el monto que te debía.'); return; }
+    if(d){
+      const pagado=(db.pagosCC||[]).filter(p=>p.deudaId===d.id).reduce((a,p)=>a+p.monto,0);
+      if(monto+0.5<pagado){ alert('Ya te pagó '+fmt(pagado)+' de este saldo: el monto no puede ser menor.'); return; }
+    }
+    const btn=this; btn.disabled=true; btn.textContent='Guardando...';
+    const concepto='Saldo anterior'+(nota?' - '+nota:'');
+    const venc=new Date(fecha+'T12:00:00'); venc.setDate(venc.getDate()+30);
+    const idsAntes=new Set((db.cuentaCorriente||[]).map(x=>x.id));
+    let out;
+    try{
+      out=await correrOperacionCCSegura(function(){
+        return _ejecutarOperacionGastoAtomica(function(){
+          if(!db.cuentaCorriente) db.cuentaCorriente=[];
+          if(d){
+            const x=db.cuentaCorriente.find(y=>y.id===d.id);
+            if(!x){ const e=new Error('Ese saldo ya no existe en la nube. Recargá la página (F5).'); e.code='pago-rechazado'; throw e; }
+            x.monto=monto; x.fecha=fecha; x.concepto=concepto; x.obs=concepto; x.nota=nota; x.tipo='saldo_anterior'; x.vencimiento=isoLocal(venc);
+            const pag=(db.pagosCC||[]).filter(p=>p.deudaId===x.id).reduce((a,p)=>a+p.monto,0);
+            x.pagado=Math.round(pag*100)/100; x.estado=pag>=monto-0.5?'pagado':(pag>0?'parcial':'pendiente');
+            return x.id;
+          }
+          if(!db.next) db.next={};
+          const nid=Math.max(db.next.cc||1,_maxIdLista(db.cuentaCorriente)+1); db.next.cc=nid+1;
+          db.cuentaCorriente.push({id:nid,clienteId:clienteId,ventaId:null,fecha:fecha,vencimiento:isoLocal(venc),concepto:concepto,obs:concepto,nota:nota,monto:monto,pagado:0,estado:'pendiente',tipo:'saldo_anterior'});
+          return nid;
+        }).then(function(r){ r.estadosNuevos={}; return r; });
+      }, function(real){
+        const cc=real.cuentaCorriente||[];
+        return d ? cc.some(x=>x.id===d.id && x.monto===monto && x.fecha===fecha && x.concepto===concepto)
+                 : cc.some(x=>!idsAntes.has(x.id) && x.clienteId===clienteId && x.monto===monto && x.fecha===fecha && x.tipo==='saldo_anterior');
+      }, d?'corregir el saldo anterior':'guardar el saldo anterior');
+    }finally{ btn.disabled=false; btn.textContent='Guardar'; }
+    if(!out||!out.ok) return;
+    cerrar(); _refrescarFichaCliente(clienteId);
+    toast(d?'Saldo anterior corregido':'Saldo anterior guardado');
+  };
+}
+async function borrarSaldoAnterior(clienteId, deudaId){
+  const d=(db.cuentaCorriente||[]).find(x=>x.id===deudaId); if(!d){ toast('Ese saldo ya no existe'); return; }
+  if((db.pagosCC||[]).some(p=>p.deudaId===deudaId)){ alert('Este saldo ya tiene pagos aplicados: no se puede borrar. Si el monto estaba mal, corregilo con ✏️.'); return; }
+  if(!confirm('¿Borrar este saldo de '+fmt(d.monto)+'?')) return;
+  const out=await correrOperacionCCSegura(function(){
+    return _ejecutarOperacionGastoAtomica(function(){
+      if((db.pagosCC||[]).some(p=>p.deudaId===deudaId)){ const e=new Error('Este saldo ya tiene pagos aplicados (desde otra computadora): no se borró.'); e.code='pago-rechazado'; throw e; }
+      db.cuentaCorriente=(db.cuentaCorriente||[]).filter(x=>x.id!==deudaId);
+      return deudaId;
+    }).then(function(r){ r.estadosNuevos={}; return r; });
+  }, function(real){ return !(real.cuentaCorriente||[]).some(x=>x.id===deudaId); }, 'borrar el saldo anterior');
+  if(!out||!out.ok) return;
+  _refrescarFichaCliente(clienteId);
+  toast('Saldo borrado');
 }
 function abrirModalDeuda(){
   if(restaurarSiYaEstaMinimizado('modal-deuda')) return;
